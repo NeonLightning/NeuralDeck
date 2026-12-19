@@ -1,3 +1,4 @@
+#include "session_refresh.hpp"
 #include "terminal_widget.hpp"
 #include "window_size.hpp"
 #include "linux_update.hpp"
@@ -513,6 +514,7 @@ static void showSessions(bool visible) {
     gtk_widget_grab_focus(termWidget);
   if (config.value("show_sessions", true) != visible) {
     config["show_sessions"] = visible;
+    if (visible) pollSessions();
     try {
       savePreferences();
     } catch (const exception &e) {
@@ -773,7 +775,13 @@ int desktop() {
       nullptr);
   if (updates::enabled(config))
     checkUpdates();
+  auto sessionTimer = g_timeout_add_seconds(sessionRefresh::interval, [](gpointer) -> gboolean {
+    pollSessions();
+    return G_SOURCE_CONTINUE;
+  }, nullptr);
   gtk_main();
+  g_source_remove(sessionTimer);
+  sessionRefresh::pending.reset();
   viewSession({});
   size.store(config);
   savePreferences();

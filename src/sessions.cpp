@@ -1,8 +1,8 @@
+#include "session_refresh.hpp"
 #include "ui.hpp"
 #include "unread.hpp"
 namespace {
-vector<J> sessions, buffer;
-unsigned revision = 0;
+vector<J> sessions;
 string base = "/api/providers/sessions/";
 string titleOf(const J &row) {
   auto title = str(row, "sessionTitle");
@@ -10,43 +10,6 @@ string titleOf(const J &row) {
 }
 J &item(GtkListBoxRow *row) {
   return *static_cast<J *>(g_object_get_data(G_OBJECT(row), "item"));
-}
-J pins;
-bool recentDone = false;
-void publish() {
-  if (!recentDone || pins.is_null())
-    return;
-  sessions.clear();
-  set<string> seen;
-  for (auto &r : pins.at("sessions"))
-    if (str(r, "provider") == "codex") {
-      r["pinned"] = true;
-      seen.insert(str(r, "sessionId"));
-      sessions.push_back(r);
-    }
-  for (auto &r : buffer)
-    if (seen.insert(str(r, "sessionId")).second)
-      sessions.push_back(move(r));
-  if (unread::initialize(config))
-    savePreferences();
-  showRows();
-  status(to_string(sessions.size()) + " sessions loaded");
-}
-void page(unsigned gen, size_t offset) {
-  get(base + "recent?limit=100&offset=" + to_string(offset),
-      [gen, offset](J d) {
-        if (gen != revision)
-          return;
-        auto &list = d.at("conversations");
-        for (auto &r : list)
-          if (str(r, "provider") == "codex")
-            buffer.push_back(r);
-        if (!list.empty() && d.value("hasMore", false) &&
-            offset + list.size() < 1000)
-          return page(gen, offset + list.size());
-        recentDone = true;
-        publish();
-      });
 }
 void openId(string sid) {
   get(base + escape(sid),
@@ -109,39 +72,58 @@ void command(J row, string op) {
 }
 } // namespace
 void clearSessions() {
-  ++revision;
+  sessionRefresh::pending.reset();
   sessions.clear();
   showRows();
 }
-void refresh() {
-  if (providers::local()) {
-    ++revision;
-    sessions.clear();
-    try {
-      sessions = hermes::sessions();
-      status(to_string(sessions.size()) + " local "+providers::name()+" sessions");
-    } catch (const exception &e) {
-      status(e.what());
-    }
+static void reloadSessions(bool automatic) {
+  auto load = sessionRefresh::begin([automatic](vector<J> next) {
+    if (!providers::local() && unread::initialize(config))
+      savePreferences();
+    if (automatic && next == sessions) return;
+    sessions = move(next);
     showRows();
+    if (!automatic)
+      status(to_string(sessions.size()) + (providers::local()
+          ? " local " + string(providers::name()) + " sessions" : " sessions loaded"));
+  });
+  if (providers::local()) {
+    try {
+      auto read = [github = providers::copilot(), profile = hermes::activeProfile()] {
+        return hermes::sessions(github, profile);
+      };
+      if (!automatic) return load->publish(read());
+      load->local(read, [](Action fn) {
+        g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, [](gpointer data) -> gboolean {
+          (*static_cast<Action *>(data))();
+          return G_SOURCE_REMOVE;
+        }, new Action(move(fn)), [](gpointer data) { delete static_cast<Action *>(data); });
+      });
+    } catch (const exception &e) {
+      if (!automatic) {
+        sessions.clear();
+        showRows();
+        status(e.what());
+      }
+    }
     return;
   }
   if (!sessions.empty() && str(sessions.front(), "provider") != "codex") {
     sessions.clear();
     showRows();
   }
-  buffer.clear();
-  status("Loading sessions…");
-  unsigned gen = ++revision;
-  pins = nullptr;
-  recentDone = false;
-  page(gen, 0);
-  get(base + "pinned", [gen](J response) {
-    if (gen == revision) {
-      pins = move(response);
-      publish();
-    }
+  if (!automatic) status("Loading sessions…");
+  load->cloud([automatic](string path, Reply reply) {
+    api("GET", base + path, nullptr, move(reply), automatic);
   });
+}
+void refresh() { reloadSessions(false); }
+void pollSessions() {
+  if (!sessionRefresh::pending.expired() || !gtk_widget_get_mapped(listing) ||
+      (gdk_window_get_state(gtk_widget_get_window(win)) & GDK_WINDOW_STATE_ICONIFIED) ||
+      gtk_grab_get_current() || (!providers::local() && str(config, "auth_token").empty()))
+    return;
+  reloadSessions(true);
 }
 void sessionMenu(GtkListBoxRow *row, GdkEvent *event) {
   if (!row)
@@ -208,6 +190,13 @@ void viewSession(const string &id) {
   }
 }
 void showRows() {
+  auto list = GTK_LIST_BOX(listing);
+  auto selected = gtk_list_box_get_selected_row(list);
+  auto selectedId = selected ? str(item(selected), "sessionId") : string{};
+  bool focused = selected && gtk_widget_has_focus(GTK_WIDGET(selected));
+  auto adjustment = gtk_list_box_get_adjustment(list);
+  double scroll = adjustment ? gtk_adjustment_get_value(adjustment) : 0;
+  GtkListBoxRow *restore = nullptr;
   auto kids = gtk_container_get_children(GTK_CONTAINER(listing));
   for (auto it = kids; it; it = it->next)
     gtk_widget_destroy(GTK_WIDGET(it->data));
@@ -215,6 +204,8 @@ void showRows() {
   int idx = 0;
   for (auto &r : sessions) {
     auto row = gtk_list_box_row_new();
+    if (!selectedId.empty() && selectedId == str(r, "sessionId"))
+      restore = GTK_LIST_BOX_ROW(row);
     g_object_set_data_full(G_OBJECT(row), "item", new J(r),
                            [](gpointer p) { delete static_cast<J *>(p); });
     auto line = box(false, 4);
@@ -257,6 +248,11 @@ void showRows() {
     gtk_container_add(GTK_CONTAINER(listing), row);
   }
   gtk_widget_show_all(listing);
+  if (restore) {
+    gtk_list_box_select_row(list, restore);
+    if (focused) gtk_widget_grab_focus(GTK_WIDGET(restore));
+  }
+  if (adjustment) gtk_adjustment_set_value(adjustment, scroll);
 }
 void bindSessions() {
   gtk_list_box_set_filter_func(

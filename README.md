@@ -70,7 +70,7 @@ Install GitHub Copilot CLI separately. NeuralDeck looks for `copilot` on PATH or
 2. Use your current GitHub account or choose browser sign-in and authorize in your default browser. Choose **Use device code** if the browser cannot return to this computer.
 3. After login exits, choose **New Copilot**. Use `/user` to switch accounts or `/logout` to sign out. Copilot CLI handles GitHub credentials.
 
-Press **F5** to refresh sessions from the local Copilot session index. Select a session to resume. **F8** cycles through available tabs and keeps their terminals running. Starting another login can replace the active Copilot terminal, so finish any running task first.
+The sidebar automatically refreshes from the local Copilot session index. Select a session to resume. **F8** cycles through available tabs and keeps their terminals running. Starting another login can replace the active Copilot terminal, so finish any running task first.
 
 ## Local Hermes
 
@@ -83,7 +83,7 @@ Use **F8** or the **Hermes** and **Codex** header tabs to switch terminals. Both
 
 Click the active **Hermes** tab again for your local profiles. Choose **Use profile** (Windows **Use Hermes**) to switch or **Sign in** (Windows **Sign in with Hermes**) to run the interactive `hermes model` provider setup. After setup exits, click **New Hermes**. Hermes manages its own credentials.
 
-Press **F5** to refresh local sessions, then select one to resume. NeuralDeck reads up to 1,000 visible local conversations from `$HERMES_HOME/state.db` (normally under `~/.hermes` on Linux or `%LOCALAPPDATA%\hermes` on Windows) in read-only mode. It skips archived, empty and gateway sessions. Press **F1** for command shortcuts or use `/help` in Hermes.
+Select a local session to resume it. NeuralDeck reads up to 1,000 visible local conversations from `$HERMES_HOME/state.db` (normally under `~/.hermes` on Linux or `%LOCALAPPDATA%\hermes` on Windows) in read-only mode. It skips archived, empty and gateway sessions. Press **F1** for command shortcuts or use `/help` in Hermes.
 
 ## Saved CloudCLI logins
 
@@ -99,7 +99,7 @@ Use the themed scrollbar on the right to review terminal history. When Codex or 
 
 Selecting a saved Hermes or Copilot session immediately replaces the active terminal for that provider. Let running tasks finish before switching sessions. To switch providers and keep their terminals open, use **F8**.
 
-Refresh with **F5** to see new activity. An alternate icon, dot or Windows asterisk marks sessions with activity since you last opened them. NeuralDeck treats the first list as read and keeps encrypted read times on this device until sign-out. CloudCLI supplies activity timestamps, so changes other than messages can also trigger a marker.
+The visible sessions list checks for changes every five seconds on the active tab. Checks pause while the sidebar is hidden or the window is minimized. Press **F5** for an immediate refresh. An alternate icon, dot or Windows asterisk marks sessions with activity since you last opened them. NeuralDeck treats the first list as read and keeps encrypted read times on this device until sign-out. CloudCLI supplies activity timestamps, so changes other than messages can also trigger a marker.
 
 Click **Files** on the bottom bar to open or close the file manager below the terminal. On Linux, drag the divider to resize it. **Current** returns to the terminal’s working folder. When a shell does not report directory changes, NeuralDeck uses its starting folder.
 

@@ -106,13 +106,13 @@ template <typename T> T symbol(HMODULE dll, const char *name) {
   check(address, string("Windows component unavailable: ") + name);
   return reinterpret_cast<T>(address);
 }
-inline vector<J> sessions() {
+inline vector<J> sessions(bool github, const string &profile) {
   vector<J> rows;
   auto folder = basePath();
   if (profile != "default")
     folder = folder / L"profiles" / wide(profile);
   auto file = folder / L"state.db";
-  if (providers::copilot()) {
+  if (github) {
     auto dir = env(L"COPILOT_HOME");
     file = (dir.is_absolute() ? dir : env(L"USERPROFILE") / L".copilot") /
            L"session-store.db";
@@ -132,7 +132,7 @@ inline vector<J> sessions() {
   unique_ptr<void, decltype(close)> db(handle, close);
   check(!rc, "Cannot read local history.");
   rc = exec(
-      handle, providers::copilot() ? providers::copilotSql : sql,
+      handle, github ? providers::copilotSql : sql,
       [](void *context, int n, char **v, char **) -> int {
         try {
           if (n == 4 && v[0] && *v[0] && *v[0] != '-') {
@@ -142,7 +142,7 @@ inline vector<J> sessions() {
                  {"sessionTitle", v[1] ? v[1] : v[0]},
                  {"pinned", v[3] && *v[3] == '1'},
                  {"projectDisplayName",
-                  name.empty() ? providers::name() : utf(name)}});
+                  utf(name)}});
           }
           return 0;
         } catch (...) {
@@ -151,6 +151,9 @@ inline vector<J> sessions() {
       },
       &rows, nullptr);
   check(!rc, "Local history unavailable.");
+  for (auto &row : rows)
+    if (row.at("projectDisplayName") == "")
+      row["projectDisplayName"] = github ? "Copilot" : "Hermes";
   return rows;
 }
 } // namespace hermes

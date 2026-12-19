@@ -56,10 +56,8 @@ string activeProfile() {
   auto list = profiles();
   return find(list.begin(), list.end(), name) != list.end() ? name : "default";
 }
-vector<J> sessions() {
+vector<J> sessions(bool github, const string &name) {
   vector<J> rows;
-  bool github = providers::copilot();
-  auto name = activeProfile();
   auto root = basePath();
   if (name != "default")
     root = root / "profiles" / name;
@@ -96,9 +94,9 @@ vector<J> sessions() {
     rows.push_back(
         {{"sessionId", id},
          {"sessionTitle", column(1)},
-         {"provider", providers::key()},
+         {"provider", github ? "copilot" : "hermes"},
          {"pinned", sqlite3_column_int(stmt, 3) != 0},
-         {"projectDisplayName", dir.empty() ? providers::name() : dir}});
+         {"projectDisplayName", dir.empty() ? (github ? "Copilot" : "Hermes") : dir}});
   }
   if (rc != SQLITE_DONE)
     throw runtime_error("Local history unavailable. Try Refresh.");

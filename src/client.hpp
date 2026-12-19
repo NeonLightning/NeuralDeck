@@ -102,8 +102,9 @@ inline void status(string text) {
 struct Call {
   unsigned id;
   Reply done;
+  bool quiet;
 };
-inline void api(string method, string path, J body, Reply done) {
+inline void api(string method, string path, J body, Reply done, bool quiet = false) {
   try {
     g_autoptr(SoupMessage) m = request(method, str(config, "url") + path, body);
     soup_session_send_and_read_async(
@@ -122,12 +123,12 @@ inline void api(string method, string path, J body, Reply done) {
             auto reply = decode(m, b, err);
             call->done(reply.at("data"));
           } catch (const exception &e) {
-            status(e.what());
+            if (!call->quiet) status(e.what());
           }
         },
-        new Call{account, move(done)});
+        new Call{account, move(done), quiet});
   } catch (const exception &e) {
-    status(e.what());
+    if (!quiet) status(e.what());
   }
 }
 inline void get(string path, Reply done) {

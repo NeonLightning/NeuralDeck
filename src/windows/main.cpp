@@ -1,3 +1,4 @@
+#include "../session_refresh.hpp"
 #include "../window_size.hpp"
 #include "../contrast.hpp"
 #include "../logins.hpp"
@@ -72,7 +73,7 @@ vector<J> sessions, visible;
 vector<pair<string, string>> commands, results;
 J skills = J::array();
 string renameId;
-unsigned revision = 0;
+
 bool hasHermes = false, hasCopilot = false;
 vector<string> profileNames;
 J saved;
@@ -375,61 +376,41 @@ void viewSession(const string &id) {
   save();
 }
 const string base = "/api/providers/sessions/";
-struct Load {
-  unsigned gen;
-  vector<J> all;
-  J pins;
-  bool done = false;
-  void publish() {
-    if (gen != revision || pins.is_null() || !done)
-      return;
-    sessions.clear();
-    set<string> seen;
-    for (auto j : pins)
-      if (field(j, "provider") == "codex") {
-        j["pinned"] = true;
-        seen.insert(field(j, "sessionId"));
-        sessions.push_back(j);
+void refresh(bool automatic = false) {
+  auto load = sessionRefresh::begin([automatic](vector<J> next) {
+    if (!providers::local() && unread::initialize(config)) save();
+    if (automatic && next == sessions) return;
+    auto list = ctl(Sessions);
+    auto top = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
+    auto index = SendMessageW(list, LB_GETCURSEL, 0, 0);
+    auto selected = index >= 0 && size_t(index) < visible.size()
+        ? field(visible[index], "sessionId") : string{};
+    sessions = move(next);
+    populate();
+    for (size_t i = 0; i < visible.size(); ++i)
+      if (!selected.empty() && field(visible[i], "sessionId") == selected) {
+        SendMessageW(list, LB_SETCURSEL, i, 0);
+        break;
       }
-    for (auto &j : all)
-      if (seen.insert(field(j, "sessionId")).second)
-        sessions.push_back(j);
-    populate();
-    if (unread::initialize(config))
-      save();
-  }
-};
-void page(shared_ptr<Load> group, size_t start) {
-  api(base + "recent?limit=100&offset=" + to_string(start), [=](J d) {
-    if (group->gen != revision)
-      return;
-    auto &list = d.at("conversations");
-    for (auto &row : list)
-      if (field(row, "provider") == "codex")
-        group->all.push_back(row);
-    if (!list.empty() && d.value("hasMore", false) &&
-        start + list.size() < 1000)
-      return page(group, start + list.size());
-    group->done = true;
-    group->publish();
+    SendMessageW(list, LB_SETTOPINDEX, top, 0);
   });
-}
-void refresh() {
   if (providers::local()) {
-    ++revision;
-    sessions.clear();
-    populate();
-    sessions = hermes::sessions();
-    populate();
+    auto read = [github = providers::copilot(), profile = hermes::profile] {
+      return hermes::sessions(github, profile);
+    };
+    if (automatic) load->local(read, post);
+    else load->publish(read());
     return;
   }
-  auto group = make_shared<Load>();
-  group->gen = ++revision;
-  page(group, 0);
-  api(base + "pinned", [group](J data) {
-    group->pins = data.at("sessions");
-    group->publish();
+  load->cloud([automatic](string path, sessionRefresh::Reply reply) {
+    api(base + path, move(reply), "GET", nullptr,
+        [automatic](string error) { if (!automatic) status(error); });
   });
+}
+void pollSessions() {
+  if (mode == Mode::Shell && !IsIconic(mainWin) && IsWindowVisible(ctl(Sessions)) &&
+      (providers::local() || authenticated) && sessionRefresh::pending.expired())
+    refresh(true);
 }
 bool replaceLocal(providers::Id target = providers::current) {
   return !hermes::running(target) ||
@@ -609,7 +590,7 @@ void changeTab(providers::Id target) {
     if (target == providers::Cloud)
       viewSession(cloudId);
   }
-  ++revision;
+  sessionRefresh::pending.reset();
   sessions.clear();
   put(Search, L"");
   populate();
@@ -1096,6 +1077,7 @@ void action(int id) {
   case Reveal:
     config["show_sessions"] = id == Reveal;
     showMode(Mode::Shell, 999);
+    if (id == Reveal) pollSessions();
     save();
     break;
   case FontPicker:
@@ -1461,6 +1443,9 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
       DrawTextW(dc, s.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
       return TRUE;
     }
+    case WM_TIMER:
+      if (k == 1) pollSessions();
+      return 0;
     case WM_APP + 1: {
       unique_ptr<Task> f((Task *)l);
       execute(*f);
@@ -1480,6 +1465,8 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
       break;
     }
     case WM_DESTROY:
+      KillTimer(w, 1);
+      sessionRefresh::pending.reset();
       PostQuitMessage(0);
       viewSession({});
       return 0;
@@ -1559,6 +1546,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
       connected();
     ShowWindow(mainWin, size.maximized ? SW_SHOWMAXIMIZED : show);
     UpdateWindow(mainWin);
+    SetTimer(mainWin, 1, sessionRefresh::interval * 1000, nullptr);
     if (mode == Mode::Shell)
       SetFocus(term);
     else if (mode == Mode::SignIn && loginPage == providers::Cloud) SetFocus(ctl(Server));
