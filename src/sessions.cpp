@@ -81,6 +81,7 @@ void clearSessions() {
   showRows();
 }
 static void reloadSessions(bool automatic) {
+  if (direct::shell()) return;
   auto load = sessionRefresh::begin([automatic](vector<J> next) {
     if (!providers::local() && unread::initialize(config))
       savePreferences();
@@ -95,9 +96,9 @@ static void reloadSessions(bool automatic) {
     try {
       bool google = providers::gemini();
       bool native = direct::enabled();
-      auto read = [google, native, remote = direct::ssh(), link = direct::connection,
+      auto read = [google, native, remote = direct::ssh(), link = direct::connection(), target = providers::current,
                    github = providers::copilot(), profile = google || native ? string{} : hermes::activeProfile()] {
-        if (native) return direct::history(remote, link);
+        if (native) return direct::history(remote, link, target);
         if (google) return gemini::sessions();
         return hermes::sessions(github, profile);
       };

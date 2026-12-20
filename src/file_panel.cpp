@@ -1,5 +1,6 @@
 #include "files.hpp"
 #include "ui.hpp"
+#include "ssh_files.hpp"
 
 namespace {
 using namespace files;
@@ -13,7 +14,11 @@ int height = 270;
 
 Location start() {
   Location loc;
-  loc.local = providers::local();
+  loc.local = providers::local() && !direct::ssh();
+  if (direct::ssh()) {
+    loc.root = "/";
+    if (auto link = direct::connection()) loc.id = link->socket;
+  }
   if (!termWidget)
     return loc;
   if (auto uri = vte_terminal_get_current_directory_uri(terminal)) {
@@ -21,6 +26,7 @@ Location start() {
     if (path)
       loc.path = path;
   }
+  if (direct::ssh()) return loc;
   if (loc.local) {
     int pid =
         GPOINTER_TO_INT(g_object_get_data(G_OBJECT(termWidget), "local-pid"));
@@ -78,6 +84,7 @@ void describe() {
 }
 void showLocation(const Location &loc) {
   auto title = string(loc.local ? "Local   " : "CloudCLI   ") + loc.path;
+  if (direct::ssh()) title = "SSH   " + direct::destination() + "   " + loc.path;
   gtk_label_set_text(GTK_LABEL(location), title.c_str());
   gtk_widget_set_tooltip_text(location, title.c_str());
 }
@@ -88,6 +95,8 @@ void perform(Location loc, Op op = Op::List, Entry e = {}, string name = {}) {
   gtk_widget_set_sensitive(tree, false);
   message("Loading…");
   auto url = str(config, "url"), token = str(config, "auth_token");
+  bool remote = direct::ssh();
+  auto link = direct::connection();
   thread([=] {
     Result result;
     string error;
@@ -114,7 +123,8 @@ void perform(Location loc, Op op = Op::List, Entry e = {}, string name = {}) {
             soup_session_send_and_read(client, msg, nullptr, &err);
         return decode(msg, bytes, err);
       };
-      result = files::run(loc, op, e, name, request);
+      result = remote ? runSSH(link, loc, op, e, name)
+                      : files::run(loc, op, e, name, request);
     } catch (const exception &ex) {
       error = ex.what();
     }
@@ -168,9 +178,11 @@ void change(Op op) {
   string name;
   bool accept = false;
   if (op == Op::Delete) {
+    auto question = prompt(loc, e);
+    if (direct::ssh()) question.replace(0, question.find('\n'), "Permanently delete from " + direct::destination() + "?");
     auto dlg = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL,
                                       GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
-                                      "%s", prompt(loc, e).c_str());
+                                      "%s", question.c_str());
     decorate(dlg);
     gtk_dialog_add_buttons(GTK_DIALOG(dlg), "Cancel", GTK_RESPONSE_CANCEL,
                            loc.local ? "Move to Trash" : "Delete permanently",
@@ -218,18 +230,32 @@ void activate() {
 } // namespace
 void resetFiles() {
   ++generation;
-  if (toggle) gtk_widget_set_visible(toggle, !direct::ssh());
-  if (direct::ssh() && panel) {
-    gtk_widget_hide(panel);
-    gtk_button_set_label(GTK_BUTTON(toggle), "Files ▴");
-    return;
-  }
   if (!panel || !gtk_widget_get_visible(panel))
     return;
   gtk_list_store_clear(model);
   contents = {};
   auto loc = start();
   showLocation(loc);
+  if (direct::ssh() && !loc.id.empty() && access(loc.id.c_str(), F_OK) != 0) {
+    // The PTY can be visible before interactive SSH authentication finishes.
+    busy = false;
+    gtk_widget_set_sensitive(tools, true);
+    gtk_widget_set_sensitive(tree, false);
+    controls();
+    message("Waiting for SSH authentication…");
+    g_timeout_add(400, [](gpointer data) -> gboolean {
+      if (GPOINTER_TO_UINT(data) != generation || !direct::ssh()) return G_SOURCE_REMOVE;
+      auto link = direct::connection();
+      if (!link || !termWidget || g_object_get_data(G_OBJECT(termWidget), "exited")) {
+        message("SSH disconnected.");
+        return G_SOURCE_REMOVE;
+      }
+      if (access(link->socket.c_str(), F_OK) != 0) return G_SOURCE_CONTINUE;
+      resetFiles();
+      return G_SOURCE_REMOVE;
+    }, GUINT_TO_POINTER(generation));
+    return;
+  }
   perform(loc);
 }
 void filePanel(GtkWidget *deck, GtkWidget *viewport, GtkWidget *footer) {

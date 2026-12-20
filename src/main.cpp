@@ -185,6 +185,13 @@ bool login(bool allowLocal) {
     localButton(panel, "Use device code", deviceCopilot);
     pack(panel, label("Use /user in Copilot to switch GitHub accounts."));
   }
+  constexpr int openSSH = 19;
+  if (allowLocal && !direct::executable(true).empty()) {
+    auto panel = page("SSH");
+    pack(panel, label("Connect directly with OpenSSH."));
+    pack(panel, label("Choose a shell, Codex, Hermes or GitHub Copilot."));
+    localButton(panel, "Choose SSH connection…", openSSH);
+  }
   gtk_notebook_set_show_tabs(GTK_NOTEBOOK(tabs),
                              gtk_notebook_get_n_pages(GTK_NOTEBOOK(tabs)) > 1);
   g_signal_connect(
@@ -208,6 +215,11 @@ bool login(bool allowLocal) {
   int response;
   while (true) {
     response = gtk_dialog_run(GTK_DIALOG(d));
+    if (response == openSSH) {
+      if (!sshDialog(GTK_WINDOW(d))) continue;
+      ok = true;
+      break;
+    }
     if (response == returnCloud) {
       direct::choice = providers::Cloud;
       ok = true;
@@ -458,6 +470,13 @@ int main(int argc, char **argv) {
       } else if (arg == "--port" && i+1 < argc && direct::ssh()) {
         direct::port = argv[++i];
         if (!direct::validPort(direct::port)) throw runtime_error("Invalid SSH port");
+      } else if (arg == "--ssh-app" && direct::ssh() && i+1 < argc) {
+        string app = argv[++i];
+        if (app == "shell") providers::current = providers::Shell;
+        else if (app == "hermes") providers::current = providers::RemoteHermes;
+        else if (app == "copilot") providers::current = providers::RemoteCopilot;
+        else if (app == "codex") providers::current = providers::SSH;
+        else throw runtime_error("Expected shell, codex, hermes or copilot");
       } else if (arg == "--gemini") {
         if (gemini::executable().empty()) throw runtime_error("Antigravity CLI not found");
         providers::current = providers::Gemini;
@@ -476,7 +495,7 @@ int main(int argc, char **argv) {
         else config["project"] = argv[++i];
       }
       else {
-        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] | --hermes | --copilot | --gemini] [--project PATH]"
+        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-app shell|codex|hermes|copilot] | --hermes | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }

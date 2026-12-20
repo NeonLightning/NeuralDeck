@@ -186,7 +186,7 @@ void spawn(VteTerminal *term, const string &id) {
   for (auto &arg : args)
     argv.push_back(arg.data());
   argv.push_back(nullptr);
-  status(direct::ssh() ? "Codex · SSH · " + direct::host : string(providers::name()) + " · local");
+  status(direct::ssh() ? string(providers::name()) + " · SSH · " + direct::destination() : string(providers::name()) + " · local");
   auto dir = google ? g_getenv("NEURALDECK_GEMINI_DIR") : nullptr;
   if (providers::current == providers::Native && !direct::directory.empty()) dir = direct::directory.c_str();
   if (!dir || !g_path_is_absolute(dir)) dir = g_get_home_dir();
@@ -194,7 +194,10 @@ void spawn(VteTerminal *term, const string &id) {
       term, VTE_PTY_DEFAULT, dir, argv.data(), nullptr,
       G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, -1, nullptr,
       [](VteTerminal *t, GPid pid, GError *e, gpointer) {
-        if (t && !e) g_object_set_data(G_OBJECT(t),"local-pid",GINT_TO_POINTER(pid));
+        if (t && !e) {
+          g_object_set_data(G_OBJECT(t),"local-pid",GINT_TO_POINTER(pid));
+          if (terminal == t && !direct::ssh()) resetFiles();
+        }
         if (t && e) {
           g_object_set_data(G_OBJECT(t), "exited", GINT_TO_POINTER(1));
           if (terminal == t)

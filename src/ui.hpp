@@ -67,6 +67,7 @@ void pollSessions();
 void clearSessions();
 void viewSession(const string &id);
 void showRows();
+bool sshDialog(GtkWindow *parent);
 void switchProvider();
 void discardParked(providers::Id target);
 void toggleTerminal(providers::Id target);

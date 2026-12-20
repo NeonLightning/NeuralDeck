@@ -397,7 +397,8 @@ void toggleTerminal(providers::Id target) {
   if (exited(termWidget)) {
     setActivity("EXITED");
   } else if (providers::local()) {
-    setActivity(direct::ssh()?"CODEX SSH":direct::enabled()?"CODEX LOCAL":providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    if (direct::ssh()) status(string(providers::name()) + " · SSH · " + direct::destination());
+    setActivity(direct::enabled()?direct::activity():providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
   } else {
     connected = cloudConnected;
     setActivity(cloudState);
@@ -407,7 +408,7 @@ void toggleTerminal(providers::Id target) {
 }
 
 providers::Id parkedProvider() {
-  for (auto id : {providers::Native, providers::SSH, providers::Hermes, providers::Copilot, providers::Gemini})
+  for (auto id : {providers::Native, providers::SSH, providers::Shell, providers::RemoteHermes, providers::RemoteCopilot, providers::Hermes, providers::Copilot, providers::Gemini})
     if (parked[id]) return id;
   return providers::Cloud;
 }
@@ -416,8 +417,8 @@ bool confirmReplacement(GtkWindow *parent, providers::Id target) {
   auto widget = providers::current == target ? termWidget : parked[target];
   if (!widget || exited(widget)) return true;
   auto d = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
-      GTK_BUTTONS_NONE, "Replace the running %s Codex terminal?",
-      target == providers::SSH ? "SSH" : "local");
+      GTK_BUTTONS_NONE, "Replace the running %s terminal?",
+      direct::ssh(target) ? "SSH" : "local Codex");
   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
       "Changing this connection can interrupt a running task.");
   gtk_dialog_add_buttons(GTK_DIALOG(d), "Cancel", GTK_RESPONSE_CANCEL, "Replace", GTK_RESPONSE_ACCEPT, nullptr);
@@ -499,7 +500,7 @@ void openTerminal(string path, string sid, string mode) {
   vte_terminal_set_scroll_on_output(terminal, FALSE);
   vte_terminal_set_scroll_on_keystroke(terminal, TRUE);
   bool paged = mode == "codex" || mode == "reattach" ||
-               (mode == "local" && (providers::copilot() || direct::enabled()) && !hermes::setup && !direct::signingIn);
+               (mode == "local" && (providers::copilot() || (direct::enabled() && direct::codex())) && !hermes::setup && !direct::signingIn);
   if (!direct::ssh() && !direct::signingIn && (paged || (mode == "local" && !hermes::setup)))
     g_object_set_data(G_OBJECT(termWidget), "image-paste", GINT_TO_POINTER(1));
   if (paged) {
@@ -525,7 +526,7 @@ void openTerminal(string path, string sid, string mode) {
         }), termWidget, G_CONNECT_DEFAULT);
   }
   bindScroll();
-  resetFiles();
+  if (mode != "local") resetFiles();
   vte_terminal_set_allow_hyperlink(terminal, true);
   auto re = vte_regex_new_for_match(R"link((?i)https?://[^\s<>"'`]+)link", -1,
                                     VTE_REGEX_FLAGS_DEFAULT | 0x400, nullptr);
@@ -600,11 +601,13 @@ void openTerminal(string path, string sid, string mode) {
   gtk_widget_show(termWidget);
   gtk_widget_grab_focus(termWidget);
   if (mode == "local") {
-    setActivity(direct::ssh()?"CODEX SSH":direct::enabled()?"CODEX LOCAL":providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    if (direct::ssh()) status(string(providers::name()) + " · SSH · " + direct::destination());
+    setActivity(direct::enabled()?direct::activity():providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
     if (!sid.empty())
       g_object_set_data_full(G_OBJECT(termWidget), "local-session",
                              g_strdup(sid.c_str()), g_free);
     hermes::spawn(terminal, sid);
+    resetFiles();
     return;
   }
   string exe = fs::canonical("/proc/self/exe");

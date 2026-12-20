@@ -45,7 +45,7 @@ static void showShortcuts() {
     gtk_grid_attach(GTK_GRID(grid), keyLabel, 0, i, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), label(desc), 1, i++, 1, 1);
   }
-  if (!hermes::executable().empty() || !hermes::executable(true).empty()) {
+  if (direct::ssh() || !hermes::executable().empty() || !hermes::executable(true).empty()) {
     gtk_grid_attach(GTK_GRID(grid), label("F8"), 0, i, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), label("Cycle through available terminals"), 1, i, 1, 1);
   }
@@ -57,7 +57,8 @@ static void showShortcuts() {
     gtk_widget_grab_focus(termWidget);
 }
 void help() {
-  auto d = dialog(direct::enabled()?"Codex commands and skills":providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
+  if (direct::shell()) { showShortcuts(); return; }
+  auto d = dialog(direct::codex() && direct::enabled()?"Codex commands and skills":providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
   auto tabs = gtk_notebook_new();
   pack(gtk_dialog_get_content_area(GTK_DIALOG(d)), tabs, true);
   for (bool skill : {false, true}) {
@@ -67,7 +68,7 @@ void help() {
                              label(skill ? "Skills" : "Commands"));
     pack(b, query);
     pack(b, scroll(list), true);
-    auto items = direct::enabled() ? (skill ? J::array({{"/skills", "List Codex skills"}}) : J::parse(suggestions)) : providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
+    auto items = direct::enabled() && direct::codex() ? (skill ? J::array({{"/skills", "List Codex skills"}}) : J::parse(suggestions)) : providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
     for (auto &i : items) {
       string cmd = skill && !providers::local() ? "$" + str(i, "name") : i.at(0).get<string>();
       string desc = skill && !providers::local() ? str(i, "description") : i.at(1).get<string>();
@@ -112,7 +113,80 @@ void help() {
   gtk_widget_destroy(d);
 }
 namespace { void providerControls(); }
+static bool connectSSH(GtkWindow *parent, providers::Id target, string host, string port) {
+  if (direct::executable(true).empty()) throw runtime_error("OpenSSH not found.");
+  auto &old = direct::links[target];
+  bool changed = !old || old->destination != host || old->service != port;
+  if (win && changed && !confirmReplacement(parent, target)) return false;
+  auto link = changed ? make_shared<direct::Connection>(host, port) : old;
+  auto previous = config;
+  config["codex_ssh"] = {{"host",host},{"port",port}};
+  try { save(); } catch (...) { config = previous; throw; }
+  old = move(link);
+  if (target == providers::SSH) {
+    direct::choice = target;
+    direct::host = host;
+    direct::port = port;
+  }
+  if (!win) providers::current = target;
+  else if (providers::current != target) {
+    if (changed) discardParked(target);
+    switchProvider(target);
+    if (!changed && termWidget && g_object_get_data(G_OBJECT(termWidget),"exited")) openLocal();
+  } else if (changed || !termWidget || g_object_get_data(G_OBJECT(termWidget),"exited")) {
+    clearSessions();
+    openTerminal("", "", "local");
+    refresh();
+  } else gtk_widget_grab_focus(termWidget);
+  return true;
+}
+
+bool sshDialog(GtkWindow *parent) {
+  auto d = dialog("SSH connection", 430, 280);
+  gtk_window_set_transient_for(GTK_WINDOW(d), parent);
+  auto b = gtk_dialog_get_content_area(GTK_DIALOG(d));
+  auto mode = gtk_combo_box_text_new();
+  constexpr providers::Id targets[] = {providers::Shell, providers::SSH, providers::RemoteHermes, providers::RemoteCopilot};
+  for (auto title : {"Login shell", "Codex", "Hermes", "GitHub Copilot"})
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode), title);
+  int index = 0;
+  for (int i = 0; i < 4; ++i) if (targets[i] == providers::current) index = i;
+  gtk_combo_box_set_active(GTK_COMBO_BOX(mode), index);
+  pack(b, label("Open on server"));
+  pack(b, mode);
+  auto host = gtk_entry_new(), port = gtk_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(host), "user@host or SSH config alias");
+  gtk_entry_set_placeholder_text(GTK_ENTRY(port), "Port (optional)");
+  auto saved = config.value("codex_ssh", J::object());
+  auto link = direct::connection();
+  gtk_entry_set_text(GTK_ENTRY(host), (link ? link->destination : str(saved,"host")).c_str());
+  gtk_entry_set_text(GTK_ENTRY(port), (link ? link->service : str(saved,"port")).c_str());
+  for (auto entry : {host, port}) {
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
+    pack(b, entry);
+  }
+  auto note = label("OpenSSH handles authentication in the terminal.");
+  pack(b, note);
+  gtk_dialog_add_button(GTK_DIALOG(d),"Connect",GTK_RESPONSE_OK);
+  gtk_dialog_set_default_response(GTK_DIALOG(d),GTK_RESPONSE_OK);
+  gtk_widget_show_all(d);
+  gtk_widget_grab_focus(host);
+  bool success = false;
+  while (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_OK) {
+    try {
+      auto target = targets[gtk_combo_box_get_active(GTK_COMBO_BOX(mode))];
+      if (connectSSH(GTK_WINDOW(d), target, gtk_entry_get_text(GTK_ENTRY(host)), gtk_entry_get_text(GTK_ENTRY(port)))) {
+        success = true;
+        break;
+      }
+    } catch (const exception &e) { gtk_label_set_text(GTK_LABEL(note), e.what()); }
+  }
+  gtk_widget_destroy(d);
+  return success;
+}
+
 static void chooseLogin() {
+  if (direct::shell() || direct::remoteAgent()) { sshDialog(GTK_WINDOW(win)); return; }
   if (direct::codex()) {
     auto previousAccount = account;
     auto previousHost = direct::host, previousPort = direct::port, previousDir = direct::directory;
@@ -412,7 +486,7 @@ static void settings(bool picker, bool focusAccount = false) {
   pack(top, current, true);
   GtkWidget *accountButton = nullptr;
   if (!picker) {
-    accountButton=button(top, direct::codex()?"Codex connection":providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::local()?"Hermes profile":"Saved logins",
+    accountButton=button(top, direct::shell() || direct::remoteAgent()?"SSH connection":direct::codex()?"Codex connection":providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::local()?"Hermes profile":"Saved logins",
            [d] { gtk_dialog_response(GTK_DIALOG(d), GTK_RESPONSE_YES); });
     if(!providers::local())
       button(top,str(config,"auth_token").empty()?"Sign in":"Sign out",
@@ -538,6 +612,7 @@ static void settings(bool picker, bool focusAccount = false) {
 }
 static GtkWidget *collapsed;
 static void showSessions(bool visible) {
+  if (direct::shell()) return;
   gtk_widget_set_visible(sidebar, visible);
   gtk_widget_set_visible(collapsed, !visible);
   if (termWidget)
@@ -586,6 +661,7 @@ static gboolean shortcut(GtkWidget *, GdkEventKey *e, gpointer) {
     help();
     break;
   case GDK_KEY_F2:
+    if (direct::shell()) return false;
     showSessions(true);
     gtk_widget_grab_focus(searchBox);
     break;
@@ -614,7 +690,7 @@ static gboolean shortcut(GtkWidget *, GdkEventKey *e, gpointer) {
   return true;
 }
 namespace {
-GtkWidget *newButton, *bashButton, *codexTab, *hermesTab,*copilotTab,*geminiTab;
+GtkWidget *newButton, *bashButton, *sshButton, *commandsButton, *codexTab, *hermesTab,*copilotTab,*geminiTab;
 void providerControls() {
   gtk_button_set_label(GTK_BUTTON(newButton), (string("New ")+providers::name()).c_str());
   css(codexTab,direct::codex()?"new":"codex-tab");
@@ -623,8 +699,16 @@ void providerControls() {
   css(hermesTab,providers::current==providers::Hermes?"new":"hermes-tab");
   css(geminiTab, providers::gemini() ? "new" : "gemini-tab");
   gtk_widget_set_visible(geminiTab, !gemini::executable().empty());
-  css(copilotTab,providers::copilot()?"new":"copilot-tab");
-  gtk_widget_set_visible(bashButton,!providers::local());
+  css(copilotTab,providers::current==providers::Copilot?"new":"copilot-tab");
+  bool shell = direct::shell();
+  css(sshButton, shell || direct::remoteAgent() ? "new" : "ssh-tab");
+  gtk_widget_set_visible(sshButton, !direct::executable(true).empty());
+  gtk_button_set_label(GTK_BUTTON(bashButton), direct::ssh() ? "Shell" : "Bash");
+  gtk_widget_set_visible(bashButton,!providers::local() || (direct::ssh() && !shell));
+  gtk_widget_set_visible(commandsButton, !shell);
+  bool visible = config.value("show_sessions", true);
+  gtk_widget_set_visible(sidebar, !shell && visible);
+  gtk_widget_set_visible(collapsed, !shell && !visible);
   gtk_widget_set_visible(hermesTab, !hermes::executable().empty());
   gtk_widget_set_visible(copilotTab,!hermes::executable(true).empty());
   gtk_entry_set_placeholder_text(GTK_ENTRY(searchBox),
@@ -632,9 +716,15 @@ void providerControls() {
 }
 }
 void switchProvider(){
- auto target=providers::next(!hermes::executable().empty(),!hermes::executable(true).empty(),!gemini::executable().empty());
- if(target==providers::Cloud) target=direct::choice;
- if(target!=providers::current)switchProvider(target);
+ vector<providers::Id> tabs{direct::choice};
+ if (!hermes::executable().empty()) tabs.push_back(providers::Hermes);
+ if (!gemini::executable().empty()) tabs.push_back(providers::Gemini);
+ if (!hermes::executable(true).empty()) tabs.push_back(providers::Copilot);
+ for (auto remote : {providers::Shell, providers::RemoteHermes, providers::RemoteCopilot})
+   if (direct::links[remote]) tabs.push_back(remote);
+ auto it = find(tabs.begin(), tabs.end(), providers::current);
+ auto target = it == tabs.end() || ++it == tabs.end() ? tabs.front() : *it;
+ if (target != providers::current) switchProvider(target);
 }
 void switchProvider(providers::Id target){
  if(target==providers::current){chooseLogin();return;}
@@ -712,9 +802,17 @@ int desktop() {
       openTerminal(project());
   });
 
-  bashButton = button(toolbar, "Bash", [] { openTerminal(project(), "", "bash"); });
+  sshButton = button(toolbar, "SSH", [] { sshDialog(GTK_WINDOW(win)); });
+  gtk_widget_set_tooltip_text(sshButton, "Open a remote shell, Codex, Hermes or Copilot");
+  bashButton = button(toolbar, "Bash", [] {
+    if (!direct::ssh()) { openTerminal(project(), "", "bash"); return; }
+    auto link = direct::connection();
+    if (!link) { sshDialog(GTK_WINDOW(win)); return; }
+    try { connectSSH(GTK_WINDOW(win), providers::Shell, link->destination, link->service); }
+    catch (const exception &e) { status(e.what()); }
+  });
 
-  button(toolbar, "Commands & Skills", help);
+  commandsButton = button(toolbar, "Commands & Skills", help);
   settingsButton = button(toolbar, "Settings", [] { settings(false); });
   gtk_widget_set_size_request(motif, 68, -1);
   decorate(win, toolbar);

@@ -45,10 +45,22 @@ Sign in on first launch. The AppImage stores settings separately from the extrac
 3. Choose your connection. Click the active **Codex** tab to change it later.
 4. Open a saved session from the sidebar or choose **New Codex**.
 
+### Direct SSH on Linux
+
+Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex**, **Hermes** or **GitHub Copilot**, enter a host or SSH alias and choose **Connect**. The login shell works without an AI agent. Each remote agent needs its own CLI and account on the server. NeuralDeck checks the remote PATH and `~/.local/bin`.
+
+**Shell** opens the server’s login shell alongside the active SSH agent. Use **F8** to cycle through open SSH terminals and local providers. Each SSH terminal authenticates through OpenSSH. The remote Hermes and Copilot session lists use Python 3 and SQLite on the server to read the active profile’s history.
+
+```sh
+./neuraldeck --ssh myserver --ssh-app shell
+./neuraldeck --ssh myserver --ssh-app hermes
+./neuraldeck --ssh myserver --ssh-app copilot
+```
+
 ### Codex connections
 
 - **Local** (Linux) runs Codex CLI on your computer. Install `codex` on PATH or in `~/.local/bin`, or set `NEURALDECK_CODEX_EXE` to the absolute executable path. Select a starting folder or leave it blank for home. You can also run `./neuraldeck --local --project /absolute/path`.
-- **SSH** (Linux) runs Codex CLI on a remote Unix host. Enter an OpenSSH alias or `user@host` and optionally a port. You can also run `./neuraldeck --ssh user@host --port 2222`. The remote shell needs `codex` on PATH or in `~/.local/bin`. OpenSSH handles host checks and authentication in the terminal. Files and image paste are unavailable over SSH.
+- **SSH** (Linux) runs Codex CLI on a remote Unix host. Enter an OpenSSH alias or `user@host` and optionally a port. You can also run `./neuraldeck --ssh user@host --port 2222`. The remote shell needs `codex` on PATH or in `~/.local/bin`. OpenSSH handles host checks and authentication in the terminal. Image paste is unavailable over SSH.
 - **CloudCLI** uses a server running CloudCLI with Codex installed and signed in. Enter the server URL, username and password. Use HTTPS for remote connections. This mode also offers **Bash**.
 
 Local and SSH use the Codex CLI account on the selected machine. Complete sign-in there and choose **New Codex** if the login command exits. The sidebar reads up to 1,000 entries from the Codex session index. Use `/resume` inside Codex for conversations missing from the index.
@@ -124,7 +136,8 @@ Click **Files** on the bottom bar to open or close the file manager below the te
 - Double-click a folder to enter it or a text file to preview it (up to 256 KiB). Use **Up** to go back a level.
 - Use **+ File**, **+ Folder**, **Rename**, or **Copy path**. **Delete** and the Delete key ask for confirmation first.
 - CloudCLI Codex and Bash browse the CloudCLI server. File operations are limited to registered projects and the entries CloudCLI exposes. Remote deletion is permanent, including a folder’s contents.
-- Hermes, Copilot and Gemini browse local files. Linux moves deleted items to Trash. Windows requests the Recycle Bin when available.
+- SSH terminals browse the connected server using Python 3 over the existing connection. The server must allow additional SSH channels. **Current** uses the terminal’s reported directory or the remote login folder. Rename uses GNU `mv`. Confirmed deletes are permanent and include folder contents.
+- Local Codex, Hermes, Copilot and Gemini browse local files. Linux moves deleted items to Trash. Windows requests the Recycle Bin when available.
 
 Right-click a session to pin, rename, fork, archive, delete, or copy its ID. Use **Hide** to collapse the sidebar and the arrow tab to bring it back. **Settings** lets you override the theme font.
 
