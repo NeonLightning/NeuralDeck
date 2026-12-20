@@ -1511,6 +1511,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     wc.lpszClassName = L"NeuralDeckTerminal";
     RegisterClassW(&wc);
     wc.lpszClassName = L"NeuralDeck";
+    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
     wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = windowProc;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);

@@ -1,3 +1,4 @@
+#include "icon.hpp"
 #include "client.hpp"
 #include "hermes.hpp"
 #include "logins.hpp"
@@ -308,7 +309,10 @@ int main(int argc, char **argv) {
     auto fonts = homeDir / "themes/fonts";
     if (fs::exists(fonts))
       FcConfigAppFontAddDir(nullptr, (const FcChar8 *)fonts.c_str());
+    g_set_prgname("neuraldeck");
+    g_set_application_name("NeuralDeck");
     gtk_init(&argc, &argv);
+    setApplicationIcon();
     bool signin =
         str(config, "auth_token").empty() || str(config, "url").empty();
     for (int i = 1; i < argc; i++) {

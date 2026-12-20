@@ -1,0 +1,22 @@
+#pragma once
+#include <gtk/gtk.h>
+#include <initializer_list>
+
+inline void setApplicationIcon() {
+  static constexpr char svg[] = R"svg(@NEURALDECK_ICON@)svg";
+  GList *icons = nullptr;
+  for (int size : {16, 24, 32, 48, 64, 128, 256}) {
+    g_autoptr(GInputStream) stream =
+        g_memory_input_stream_new_from_data(svg, sizeof(svg) - 1, nullptr);
+    auto pixbuf = gdk_pixbuf_new_from_stream_at_scale(stream, size, size, TRUE,
+                                                      nullptr, nullptr);
+    if (pixbuf)
+      icons = g_list_prepend(icons, pixbuf);
+  }
+  if (icons) {
+    gtk_window_set_default_icon_list(icons);
+    g_list_free_full(icons, g_object_unref);
+  } else {
+    gtk_window_set_default_icon_name("neuraldeck");
+  }
+}

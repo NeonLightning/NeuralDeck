@@ -14,3 +14,9 @@ option(NEURALDECK_APPIMAGE "Use the per-user configuration directory for AppImag
 if(NEURALDECK_APPIMAGE)
   target_compile_definitions(neuraldeck PRIVATE NEURALDECK_APPIMAGE)
 endif()
+
+set(icon_file "${CMAKE_CURRENT_SOURCE_DIR}/packaging/appimage/neuraldeck.svg")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${icon_file}")
+file(READ "${icon_file}" NEURALDECK_ICON)
+configure_file(src/icon.hpp.in generated/icon.hpp @ONLY)
+target_include_directories(neuraldeck PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

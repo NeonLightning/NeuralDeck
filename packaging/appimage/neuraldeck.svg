@@ -1,7 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect x="6" y="12" width="116" height="104" rx="18" fill="#071612" stroke="#47efa2" stroke-width="6"/>
-  <path d="M8 37H120" stroke="#47efa2" stroke-width="5"/>
-  <circle cx="24" cy="25" r="4" fill="#47efa2"/>
-  <circle cx="38" cy="25" r="4" fill="#47efa2"/>
-  <path d="M30 55L53 75 30 95M66 95H99" stroke="#47efa2" fill="none" stroke-width="10"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>NeuralDeck</title>
+  <defs>
+    <linearGradient id="tile" x2=".8" y2="1">
+      <stop stop-color="#142745"/><stop offset="1" stop-color="#090920"/>
+    </linearGradient>
+    <linearGradient id="face" x1=".25" x2=".65" y2="1">
+      <stop stop-color="#adfff3"/><stop offset=".43" stop-color="#35f6e4"/>
+      <stop offset="1" stop-color="#008bce"/>
+    </linearGradient>
+    <linearGradient id="case" x2="0" y2="1">
+      <stop stop-color="#ffabeb"/><stop offset=".35" stop-color="#ff47b4"/>
+      <stop offset="1" stop-color="#c41c84"/>
+    </linearGradient>
+    <linearGradient id="wire" x2="0" y2="1">
+      <stop stop-color="#ff52bc"/><stop offset="1" stop-color="#9746fd"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="27" fill="url(#tile)"/>
+  <path fill="url(#face)" d="M34 112c5-5 7-10 6-17l-11 1q-8 0-7-8l1-6-4-4 3-5-7-2q-5-1-2-6l10-15C20 31 35 15 56 15c20 0 33 12 35 30H68a17 17 0 1 0 0 34h11c-6 11-5 21 2 33Z"/>
+  <path fill="#101a34" d="m26 51 18-3-12 9Z"/>
+  <path d="M84 35H65L53 45" stroke="#0b2840" stroke-width="4" fill="none" stroke-linejoin="round"/>
+  <circle cx="53" cy="45" r="3.5" fill="#0b2840"/>
+  <path d="M70 87H59l-9 9v16" stroke="#0b2840" fill="none" stroke-width="4"/>
+  <circle cx="70" cy="87" r="3.5" fill="#0b2840"/>
+  <circle cx="65" cy="62" r="10" fill="#08122c" stroke="#69fff6" stroke-width="4"/>
+  <circle cx="65" cy="62" r="3.8" fill="#ff57be"/>
+  <path d="M110 62h1q8 0 8 11v9q0 13-13 13H101q-9 0-9 10v21" stroke="url(#wire)" stroke-width="8" fill="none"/>
+  <path d="m82 62 5-5h13v10H87Z" fill="#ffcf62"/>
+  <path d="M89 57v10m6-10v10" stroke="#231835" stroke-width="2.5"/>
+  <rect x="99" y="51" width="15" height="22" rx="3" fill="url(#case)"/>
+  <path d="M104 54v16m5-16v16" stroke="#751262" stroke-width="2"/>
 </svg>
