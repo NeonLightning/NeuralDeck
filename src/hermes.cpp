@@ -2,6 +2,28 @@
 #include "ui.hpp"
 #include <sqlite3.h>
 
+namespace gemini {
+string executable() {
+  if (auto path = g_getenv("NEURALDECK_AGY_EXE"); path && g_path_is_absolute(path))
+    return access(path, X_OK) == 0 ? path : "";
+  g_autofree auto found = g_find_program_in_path("agy");
+  if (found && g_path_is_absolute(found)) return found;
+  auto local = fs::path(g_get_home_dir()) / ".local/bin/agy";
+  return access(local.c_str(), X_OK) == 0 ? local.string() : "";
+}
+vector<J> sessions() {
+  auto exe = executable();
+  const char *args[] = {"/usr/bin/timeout", "-k", "1", "4", exe.c_str(),
+                        "conversations", "list", "--sort", "age", "--limit", "0", nullptr};
+  g_autofree gchar *out = nullptr;
+  int code = 0;
+  if (!g_spawn_sync(nullptr, const_cast<char **>(args), nullptr,
+                    G_SPAWN_STDERR_TO_DEV_NULL, nullptr, nullptr, &out, nullptr, &code, nullptr)
+      || code || !out) throw runtime_error("Cannot list Gemini conversations.");
+  return parse(out);
+}
+} // namespace gemini
+
 namespace hermes {
 string executable(bool github) {
   const char *name = github ? "copilot" : "hermes";
@@ -56,12 +78,12 @@ string activeProfile() {
   auto list = profiles();
   return find(list.begin(), list.end(), name) != list.end() ? name : "default";
 }
+fs::path profileHome(const string &name) {
+  return name.empty() || name == "default" ? basePath() : basePath() / "profiles" / name;
+}
 vector<J> sessions(bool github, const string &name) {
   vector<J> rows;
-  auto root = basePath();
-  if (name != "default")
-    root = root / "profiles" / name;
-  auto file = root / "state.db";
+  auto file = profileHome(name) / "state.db";
   if (github) {
     auto dir = g_getenv("COPILOT_HOME");
     file = (dir && *dir ? fs::path(dir)
@@ -105,7 +127,8 @@ vector<J> sessions(bool github, const string &name) {
 
 void spawn(VteTerminal *term, const string &id) {
   bool github = providers::copilot();
-  auto exe = executable(github);
+  bool google = providers::gemini();
+  auto exe = google ? gemini::executable() : executable(github);
   if (exe.empty()) {
     status(string(providers::name()) + " not found in PATH or ~/.local/bin");
     return;
@@ -139,16 +162,16 @@ void spawn(VteTerminal *term, const string &id) {
   }
   args.push_back("PATH=" + path);
   args.push_back(exe);
-  if (!github && !profile.empty()) {
+  if (!google && !github && !profile.empty()) {
     args.emplace_back("--profile");
     args.push_back(profile);
   }
   if (setup) {
-    args.emplace_back(github ? "login" : "model");
+    args.emplace_back((google || github) ? "login" : "model");
     if (github) args.emplace_back(providers::deviceCode ? "--device-code" : "--web-flow");
     setup = false;
   } else if (!id.empty()) {
-    args.emplace_back("--resume");
+    args.emplace_back(google ? "--conversation" : "--resume");
     args.push_back(id);
   }
   vector<char *> argv;
@@ -156,8 +179,10 @@ void spawn(VteTerminal *term, const string &id) {
     argv.push_back(arg.data());
   argv.push_back(nullptr);
   status(string(providers::name()) + " · local");
+  auto dir = google ? g_getenv("NEURALDECK_GEMINI_DIR") : nullptr;
+  if (!dir || !g_path_is_absolute(dir)) dir = g_get_home_dir();
   vte_terminal_spawn_async(
-      term, VTE_PTY_DEFAULT, g_get_home_dir(), argv.data(), nullptr,
+      term, VTE_PTY_DEFAULT, dir, argv.data(), nullptr,
       G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, -1, nullptr,
       [](VteTerminal *t, GPid pid, GError *e, gpointer) {
         if (t && !e) g_object_set_data(G_OBJECT(t),"local-pid",GINT_TO_POINTER(pid));

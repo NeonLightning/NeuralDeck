@@ -420,14 +420,17 @@ bool replaceLocal(providers::Id target = providers::current) {
              target == providers::Copilot ? L"Copilot" : L"Hermes",
              MB_YESNO | MB_DEFBUTTON2) == IDYES;
 }
+unsigned long openRequest = 0;
 void openId(string id) {
+  auto request = ++openRequest;
   if (providers::local()) {
     openLocal(id);
     return;
   }
+  if (focusCloudSession(id)) return;
   status("OPENING SESSION");
-  api(base + escape(id), [id](J j) {
-    if (!providers::local())
+  api(base + escape(id), [id, request](J j) {
+    if (request == openRequest && !providers::local())
       openShell(false, id, j.at("project").at("path"));
   });
 }
@@ -579,6 +582,7 @@ void loadSkills() {
 }
 
 void changeTab(providers::Id target) {
+  ++openRequest;
   if (target != providers::current) {
     if (!providers::local())
       viewSession({});

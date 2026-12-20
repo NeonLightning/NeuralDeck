@@ -21,6 +21,7 @@ inline bool any() {
 }
 void receive(providers::Id, string);
 struct Console {
+  string sessionId;
   Owned input, output, process;
   HANDLE pc = nullptr;
   HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
@@ -108,6 +109,7 @@ struct Console {
 };
 inline void start(int cols, int rows, string id, bool setup) {
   auto c = make_shared<Console>();
+  c->sessionId = id;
   c->launch({SHORT(cols), SHORT(rows)}, id, setup);
   auto provider = providers::current;
   running() = c;

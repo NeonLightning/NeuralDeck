@@ -70,6 +70,7 @@ void showRows();
 void switchProvider();
 void toggleTerminal(providers::Id target);
 void switchProvider(providers::Id target);
+bool focusCloudSession(const string &id);
 void openLocal(string sid = "", string profile = "", bool setup = false);
 bool hasParkedTerminal();
 void dropCloudTerminal();

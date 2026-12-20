@@ -57,7 +57,7 @@ static void showShortcuts() {
     gtk_widget_grab_focus(termWidget);
 }
 void help() {
-  auto d = dialog(providers::copilot()?"Copilot commands and skills":providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
+  auto d = dialog(providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
   auto tabs = gtk_notebook_new();
   pack(gtk_dialog_get_content_area(GTK_DIALOG(d)), tabs, true);
   for (bool skill : {false, true}) {
@@ -67,7 +67,7 @@ void help() {
                              label(skill ? "Skills" : "Commands"));
     pack(b, query);
     pack(b, scroll(list), true);
-    auto items = providers::copilot()?providers::commands(skill):providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
+    auto items = providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
     for (auto &i : items) {
       string cmd = skill && !providers::local() ? "$" + str(i, "name") : i.at(0).get<string>();
       string desc = skill && !providers::local() ? str(i, "description") : i.at(1).get<string>();
@@ -112,6 +112,18 @@ void help() {
   gtk_widget_destroy(d);
 }
 static void chooseLogin() {
+  if (providers::gemini()) {
+    auto d = dialog("Google Gemini", 430, 180);
+    auto box = gtk_dialog_get_content_area(GTK_DIALOG(d));
+    pack(box, label("Antigravity CLI manages your Google account."));
+    pack(box, label("Use /logout to sign out. After login choose New Gemini."));
+    gtk_dialog_add_button(GTK_DIALOG(d), "Sign in with Google in browser", GTK_RESPONSE_OK);
+    gtk_widget_show_all(d);
+    auto result = gtk_dialog_run(GTK_DIALOG(d));
+    gtk_widget_destroy(d);
+    if (result == GTK_RESPONSE_OK) openLocal("", "", true);
+    return;
+  }
   if(providers::copilot()){
     auto d=dialog("GitHub Copilot",440,180);
     auto b=gtk_dialog_get_content_area(GTK_DIALOG(d));
@@ -382,7 +394,7 @@ static void settings(bool picker, bool focusAccount = false) {
   pack(top, current, true);
   GtkWidget *accountButton = nullptr;
   if (!picker) {
-    accountButton=button(top, providers::copilot()?"GitHub account":providers::local()?"Hermes profile":"Saved logins",
+    accountButton=button(top, providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::local()?"Hermes profile":"Saved logins",
            [d] { gtk_dialog_response(GTK_DIALOG(d), GTK_RESPONSE_YES); });
     if(!providers::local())
       button(top,str(config,"auth_token").empty()?"Sign in":"Sign out",
@@ -584,11 +596,13 @@ static gboolean shortcut(GtkWidget *, GdkEventKey *e, gpointer) {
   return true;
 }
 namespace {
-GtkWidget *newButton, *bashButton, *codexTab, *hermesTab,*copilotTab;
+GtkWidget *newButton, *bashButton, *codexTab, *hermesTab,*copilotTab,*geminiTab;
 void providerControls() {
   gtk_button_set_label(GTK_BUTTON(newButton), (string("New ")+providers::name()).c_str());
   css(codexTab,providers::local()?"codex-tab":"new");
   css(hermesTab,providers::current==providers::Hermes?"new":"hermes-tab");
+  css(geminiTab, providers::gemini() ? "new" : "gemini-tab");
+  gtk_widget_set_visible(geminiTab, !gemini::executable().empty());
   css(copilotTab,providers::copilot()?"new":"copilot-tab");
   gtk_widget_set_visible(bashButton,!providers::local());
   gtk_widget_set_visible(hermesTab, !hermes::executable().empty());
@@ -598,12 +612,13 @@ void providerControls() {
 }
 }
 void switchProvider(){
- auto target=providers::next(!hermes::executable().empty(),!hermes::executable(true).empty());
+ auto target=providers::next(!hermes::executable().empty(),!hermes::executable(true).empty(),!gemini::executable().empty());
  if(target!=providers::current)switchProvider(target);
 }
 void switchProvider(providers::Id target){
  if(target==providers::current){chooseLogin();return;}
  if(target==providers::Cloud && str(config,"auth_token").empty() && !login())return;
+ clearSessions();
  toggleTerminal(target);
  providerControls();
  gtk_entry_set_text(GTK_ENTRY(searchBox),"");
@@ -659,6 +674,8 @@ int desktop() {
   pack(toolbar, tabs);
   codexTab = button(tabs,"Codex",[]{switchProvider(providers::Cloud);});
   hermesTab = button(tabs,"Hermes",[]{switchProvider(providers::Hermes);});
+  geminiTab = button(tabs,"Gemini",[]{switchProvider(providers::Gemini);});
+  gtk_widget_set_tooltip_text(geminiTab,"Google Antigravity CLI · click again to sign in");
   copilotTab = button(tabs,"Copilot",[]{switchProvider(providers::Copilot);});
   gtk_widget_set_tooltip_text(codexTab, "CloudCLI · click again for saved logins (F8 to switch)");
   gtk_widget_set_tooltip_text(hermesTab,"Local Hermes · click again to sign in or switch profiles");

@@ -1,4 +1,5 @@
 #pragma once
+#include "../active_session.hpp"
 #include "conpty.hpp"
 #include <vterm.h>
 #include "../files.hpp"
@@ -252,6 +253,18 @@ void resetScreen(bool supportsPaging) {
   InvalidateRect(term, nullptr, FALSE);
 }
 void openLocal(string id = "", bool setup = false) {
+  auto current = hermes::running();
+  if (!setup && !id.empty() && current &&
+      WaitForSingleObject(current->process.h, 0) == WAIT_TIMEOUT) {
+    auto home = hermes::basePath();
+    if (!hermes::profile.empty() && hermes::profile != "default")
+      home /= fs::path("profiles") / wide(hermes::profile);
+    if (providers::copilot() ? id == current->sessionId
+        : activeSession::hermes(home, GetProcessId(current->process.h), id, current->sessionId)) {
+      SetFocus(term);
+      return;
+    }
+  }
   if (hermes::running()) {
     hermes::running()->stop();
     hermes::running().reset();
@@ -263,7 +276,17 @@ void openLocal(string id = "", bool setup = false) {
   hermes::start(cols, rows, id, setup);
   resetFiles();
 }
+bool focusCloudSession(const string &id) {
+  if (providers::local() || !active || id.empty() || id != active->sessionId) return false;
+  {
+    lock_guard guard(active->lock);
+    if (active->stopped) return false;
+  }
+  SetFocus(term);
+  return true;
+}
 void openShell(bool bash = false, string sid = "", string path = "") {
+  if (!bash && focusCloudSession(sid)) return;
   if (path.empty())
     path = field(config, "project");
   if (active) {

@@ -260,6 +260,7 @@ void api(string path, function<void(J)> done, string method = "GET",
   }).detach();
 }
 struct Socket {
+  string sessionId;
   mutex lock;
   condition_variable cv;
   deque<string> queue;
@@ -298,6 +299,7 @@ void startSocket(J init) {
     s->send({{"type", "resize"}, {"cols", w}, {"rows", rows}});
   viewSession({});
   auto id = init.value("hasSession", false) ? field(init, "sessionId") : string{};
+  s->sessionId = id;
   thread([s, url, token, id] {
     try {
       Request req(url + "/shell", token, "GET", "", true);

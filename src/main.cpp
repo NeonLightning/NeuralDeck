@@ -10,15 +10,28 @@ bool login(bool allowLocal) {
       allowLocal ? "NeuralDeck — Sign in" : "NeuralDeck — CloudCLI sign in",
       win ? GTK_WINDOW(win) : nullptr, GTK_DIALOG_MODAL, "Cancel",
       GTK_RESPONSE_CANCEL, "Sign in", GTK_RESPONSE_OK, nullptr);
-  gtk_container_set_border_width(GTK_CONTAINER(d), 20);
-  decorate(d);
+  // The startup dialog appears before the terminal's theme is loaded.
+  // Keep its frame separate from the form's padding and provider tabs.
+  gtk_container_set_border_width(GTK_CONTAINER(d), 0);
+  auto bar = box(false, 6);
+  css(bar, "bar");
+  auto title = label(gtk_window_get_title(GTK_WINDOW(d)));
+  styleClass(title, "app-title");
+  gtk_label_set_ellipsize(GTK_LABEL(title), PANGO_ELLIPSIZE_END);
+  gtk_widget_set_margin_start(title, 12);
+  pack(bar, title, true);
+  decorate(d, bar);
+  g_autoptr(GtkCssProvider) style = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(style,
+      "#bar.titlebar {padding: 5px 7px 5px 0; min-height: 30px;"
+      "background-image: none; background-color: @theme_bg_color;"
+      "border: 0; border-bottom: 1px solid alpha(@theme_fg_color, 0.24);"
+      "box-shadow: none; color: @theme_fg_color; font-weight: bold;}", -1, nullptr);
+  gtk_style_context_add_provider(gtk_widget_get_style_context(bar),
+      GTK_STYLE_PROVIDER(style), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
   auto b = gtk_dialog_get_content_area(GTK_DIALOG(d));
+  gtk_container_set_border_width(GTK_CONTAINER(b), 14);
   gtk_box_set_spacing(GTK_BOX(b), 8);
-  auto brand = label("");
-  gtk_label_set_markup(
-      GTK_LABEL(brand),
-      "<span size='x-large' weight='bold'>&gt; NEURALDECK_</span>");
-  pack(b, brand);
   auto tabs = gtk_notebook_new();
   pack(b, tabs, true);
   auto page = [tabs](const char *name) {
@@ -86,7 +99,7 @@ bool login(bool allowLocal) {
   pack(b, err);
   GtkWidget *profiles = nullptr;
   constexpr int useHermes = 10, setupHermes = 11, useCopilot = 12,
-                setupCopilot = 13, deviceCopilot = 14;
+                setupCopilot = 13, deviceCopilot = 14, useGoogle = 15, setupGoogle = 16;
   auto localButton = [d](GtkWidget *panel, const char *title, int response) {
     button(panel, title,
            [d, response] { gtk_dialog_response(GTK_DIALOG(d), response); });
@@ -104,6 +117,13 @@ bool login(bool allowLocal) {
     localButton(panel, "Use profile", useHermes);
     localButton(panel, "Sign in with Hermes", setupHermes);
     pack(panel, label("Hermes manages model providers and credentials."));
+  }
+  if (allowLocal && !gemini::executable().empty()) {
+    auto panel = page("Gemini");
+    pack(panel, label("Google Antigravity CLI"));
+    localButton(panel, "Open Gemini", useGoogle);
+    localButton(panel, "Sign in with Google in browser", setupGoogle);
+    pack(panel, label("After sign-in, choose New Gemini."));
   }
   if (allowLocal && !hermes::executable(true).empty()) {
     auto panel = page("Copilot");
@@ -254,6 +274,11 @@ bool login(bool allowLocal) {
       gtk_widget_grab_focus(pw);
     }
   }
+  if (!ok && allowLocal && (response == useGoogle || response == setupGoogle)) {
+    hermes::setup = response == setupGoogle;
+    providers::current = providers::Gemini;
+    ok = true;
+  }
   if (!ok && profiles && (response == useHermes || response == setupHermes)) {
     if (auto id = gtk_combo_box_get_active_id(GTK_COMBO_BOX(profiles)))
       hermes::profile = id;
@@ -317,7 +342,10 @@ int main(int argc, char **argv) {
         str(config, "auth_token").empty() || str(config, "url").empty();
     for (int i = 1; i < argc; i++) {
       string arg = argv[i];
-      if (arg == "--copilot") {
+      if (arg == "--gemini") {
+        if (gemini::executable().empty()) throw runtime_error("Antigravity CLI not found");
+        providers::current = providers::Gemini;
+      } else if (arg == "--copilot") {
         if (hermes::executable(true).empty())
           throw runtime_error("Copilot CLI not found");
         providers::current = providers::Copilot;
@@ -330,7 +358,7 @@ int main(int argc, char **argv) {
       else if (arg == "--project" && i + 1 < argc)
         config["project"] = argv[++i];
       else {
-        cout << "neuraldeck [--login | --hermes | --copilot] [--project PATH]"
+        cout << "neuraldeck [--login | --hermes | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }

@@ -1,10 +1,10 @@
 # NeuralDeck
 
-NeuralDeck brings Codex, Hermes and GitHub Copilot together in one desktop terminal. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
+NeuralDeck brings Codex, Hermes and GitHub Copilot together in one desktop terminal. Linux also supports Google Gemini through Antigravity CLI. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
 
 For remote sessions, you need a running CloudCLI server and a CloudCLI account. Install and sign in to Codex on that server.
 
-On Linux and Windows you can also run [local Hermes](#local-hermes) or [GitHub Copilot](#github-copilot) without a CloudCLI account.
+On Linux and Windows you can also run [local Hermes](#local-hermes) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) also runs locally through its own CLI.
 
 [Browse the theme gallery](THEMES.md)
 
@@ -62,6 +62,16 @@ New Codex and Bash sessions start in the CloudCLI server’s working directory b
   </tr>
 </table>
 
+## Google Gemini
+
+On Linux, install [Google Antigravity CLI](https://antigravity.google/docs/cli/) separately. NeuralDeck looks for `agy` on PATH or in `~/.local/bin`. You can also set `NEURALDECK_AGY_EXE` to its absolute path. Restart NeuralDeck after installing the CLI.
+
+1. Choose **Gemini** on the sign-in screen, or launch with `neuraldeck --gemini`.
+2. Choose **Sign in with Google in browser** and complete sign-in. If the terminal is already open, click the active **Gemini** tab to see account options.
+3. After sign-in exits, choose **New Gemini**. Use `/model` to select a model and `/logout` to sign out. Antigravity manages your Google credentials.
+
+The sidebar lists conversations from `agy conversations list` and refreshes every five seconds while visible. Select a conversation to resume it. New sessions start in your home folder unless you set `NEURALDECK_GEMINI_DIR` to an absolute directory. This integration was tested with Antigravity CLI 1.6.1.
+
 ## GitHub Copilot
 
 Install GitHub Copilot CLI separately. NeuralDeck looks for `copilot` on PATH or in `~/.local/bin` on Linux. Windows needs a native `copilot.exe` on PATH or at the path specified by `NEURALDECK_COPILOT_EXE`. Restart NeuralDeck after installing it.
@@ -97,7 +107,7 @@ Drag an empty part of the toolbar to move the window. Double-click it to maximiz
 
 Use the themed scrollbar on the right to review terminal history. When Codex or Copilot controls scrolling, the arrows and drag handle send Page Up and Page Down. NeuralDeck follows Copilot’s on-screen scrollbar when visible. For Codex, the handle estimates how far you are from the latest message.
 
-Selecting a saved Hermes or Copilot session immediately replaces the active terminal for that provider. Let running tasks finish before switching sessions. To switch providers and keep their terminals open, use **F8**.
+Selecting a session that NeuralDeck recognizes as active brings its terminal into focus. Selecting a different session replaces the terminal for that provider. Let running tasks finish before switching sessions. To switch providers and keep their terminals open, use **F8**.
 
 The visible sessions list checks for changes every five seconds on the active tab. Checks pause while the sidebar is hidden or the window is minimized. Press **F5** for an immediate refresh. An alternate icon, dot or Windows asterisk marks sessions with activity since you last opened them. NeuralDeck treats the first list as read and keeps encrypted read times on this device until sign-out. CloudCLI supplies activity timestamps, so changes other than messages can also trigger a marker.
 
@@ -106,7 +116,7 @@ Click **Files** on the bottom bar to open or close the file manager below the te
 - Double-click a folder to enter it or a text file to preview it (up to 256 KiB). Use **Up** to go back a level.
 - Use **+ File**, **+ Folder**, **Rename**, or **Copy path**. **Delete** and the Delete key ask for confirmation first.
 - Codex and Bash browse the CloudCLI server. File operations are limited to registered projects and the entries CloudCLI exposes. Remote deletion is permanent, including a folder’s contents.
-- Hermes and Copilot browse local files. Linux moves deleted items to Trash. Windows requests the Recycle Bin when available.
+- Hermes, Copilot and Gemini browse local files. Linux moves deleted items to Trash. Windows requests the Recycle Bin when available.
 
 Right-click a session to pin, rename, fork, archive, delete, or copy its ID. Use **Hide** to collapse the sidebar and the arrow tab to bring it back. **Settings** lets you override the theme font.
 
@@ -120,7 +130,7 @@ Click **?** beside **NEURALDECK** for the full shortcut list.
 | F5 | Refresh sessions |
 | F6 | Open account settings |
 | F7 | Draft text locally, then press Enter to paste it for review |
-| F8 | Cycle through Codex, Hermes and Copilot |
+| F8 | Cycle through installed providers |
 | Ctrl + Shift + C | Copy selected terminal text |
 | Ctrl + V, Ctrl + Shift + V or Shift + Insert | Paste text or an image |
 | Ctrl + C | Copy selected text, or interrupt when nothing is selected |

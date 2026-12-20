@@ -11,9 +11,12 @@ string titleOf(const J &row) {
 J &item(GtkListBoxRow *row) {
   return *static_cast<J *>(g_object_get_data(G_OBJECT(row), "item"));
 }
+unsigned long openRequest = 0;
 void openId(string sid) {
+  auto request = ++openRequest;
+  if (focusCloudSession(sid)) return;
   get(base + escape(sid),
-      [sid](J d) { if (!providers::local()) openTerminal(d.at("project").at("path"), sid); });
+      [sid, request](J d) { if (request == openRequest && !providers::local()) openTerminal(d.at("project").at("path"), sid); });
 }
 void command(J row, string op) {
   auto sid = str(row, "sessionId"), path = base + escape(sid);
@@ -72,6 +75,7 @@ void command(J row, string op) {
 }
 } // namespace
 void clearSessions() {
+  ++openRequest;
   sessionRefresh::pending.reset();
   sessions.clear();
   showRows();
@@ -89,10 +93,12 @@ static void reloadSessions(bool automatic) {
   });
   if (providers::local()) {
     try {
-      auto read = [github = providers::copilot(), profile = hermes::activeProfile()] {
+      bool google = providers::gemini();
+      auto read = [google, github = providers::copilot(), profile = google ? string{} : hermes::activeProfile()] {
+        if (google) return gemini::sessions();
         return hermes::sessions(github, profile);
       };
-      if (!automatic) return load->publish(read());
+      if (!automatic && !google) return load->publish(read());
       load->local(read, [](Action fn) {
         g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, [](gpointer data) -> gboolean {
           (*static_cast<Action *>(data))();

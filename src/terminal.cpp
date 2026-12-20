@@ -1,3 +1,5 @@
+#include "gemini_session.hpp"
+#include "active_session.hpp"
 #include "linux_paste.hpp"
 #include "terminal_widget.hpp"
 #include "transcript_scroll.hpp"
@@ -392,7 +394,7 @@ void toggleTerminal(providers::Id target) {
   if (exited(termWidget)) {
     setActivity("EXITED");
   } else if (providers::local()) {
-    setActivity(providers::copilot()?"COPILOT":"HERMES");
+    setActivity(providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
   } else {
     connected = cloudConnected;
     setActivity(cloudState);
@@ -401,7 +403,7 @@ void toggleTerminal(providers::Id target) {
   }
 }
 
-bool hasParkedTerminal() { return parked[providers::Hermes] || parked[providers::Copilot]; }
+bool hasParkedTerminal() { return parked[providers::Hermes] || parked[providers::Copilot] || parked[providers::Gemini]; }
 
 void dropCloudTerminal() {
   if (providers::local() && parked[providers::Cloud]) {
@@ -412,7 +414,28 @@ void dropCloudTerminal() {
   }
 }
 
+bool focusCloudSession(const string &id) {
+  if (providers::local() || id.empty() || id != cloudSession || !termWidget ||
+      exited(termWidget) || g_object_get_data(G_OBJECT(termWidget), "disconnected"))
+    return false;
+  gtk_widget_grab_focus(termWidget);
+  return true;
+}
+
 void openLocal(string sid, string profile, bool setup) {
+  if (!setup && !sid.empty() && termWidget && !exited(termWidget)) {
+    auto pid = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(termWidget), "local-pid"));
+    auto launched = static_cast<const char *>(
+        g_object_get_data(G_OBJECT(termWidget), "local-session"));
+    string original = launched ? launched : "";
+    bool same = providers::gemini() ? gemini::alreadyOpen(pid, sid, original)
+        : providers::copilot() ? activeSession::copilot(pid, sid, original)
+        : activeSession::hermes(hermes::profileHome(hermes::activeProfile()), pid, sid, original);
+    if (same) {
+      gtk_widget_grab_focus(termWidget);
+      return;
+    }
+  }
   if (sid.empty() && termWidget && !exited(termWidget)) {
     auto dialog = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL,
         GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "Replace the running %s terminal?",providers::name());
@@ -428,7 +451,7 @@ void openLocal(string sid, string profile, bool setup) {
       return;
   }
   if (!profile.empty() || setup) {
-    if(!providers::copilot())hermes::profile = profile;
+    if(providers::current == providers::Hermes)hermes::profile = profile;
     hermes::setup = setup;
     gtk_entry_set_text(GTK_ENTRY(searchBox), "");
     refresh();
@@ -437,6 +460,7 @@ void openLocal(string sid, string profile, bool setup) {
 }
 
 void openTerminal(string path, string sid, string mode) {
+  if (mode != "local" && focusCloudSession(sid)) return;
   ++clipboard::generation;
   resetActivity();
   if (mode != "local")
@@ -500,6 +524,9 @@ void openTerminal(string path, string sid, string mode) {
     if (!t)
       return;
     string title = t, prefix = "NeuralDeck · ";
+    if (title.starts_with(prefix))
+      g_object_set_data(G_OBJECT(current), "disconnected",
+                        GINT_TO_POINTER(title == prefix + "DISCONNECTED"));
     if (current == parked[providers::Cloud]) {
       if (title.starts_with(prefix)) {
         cloudState = title.substr(prefix.size());
@@ -550,7 +577,10 @@ void openTerminal(string path, string sid, string mode) {
   gtk_widget_show(termWidget);
   gtk_widget_grab_focus(termWidget);
   if (mode == "local") {
-    setActivity(providers::copilot()?"COPILOT":"HERMES");
+    setActivity(providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    if (!sid.empty())
+      g_object_set_data_full(G_OBJECT(termWidget), "local-session",
+                             g_strdup(sid.c_str()), g_free);
     hermes::spawn(terminal, sid);
     return;
   }

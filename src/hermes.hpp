@@ -1,13 +1,19 @@
 #pragma once
 #include "providers.hpp"
+#include "gemini.hpp"
 #include "hermes_data.hpp"
 #include "client.hpp"
 
+namespace gemini {
+string executable();
+vector<J> sessions();
+}
 namespace hermes {
 
 inline string profile;
 inline bool setup = false;
 string activeProfile();
+fs::path profileHome(const string &name);
 vector<string> profiles();
 string executable(bool github=false);
 vector<J> sessions(bool github, const string &name);

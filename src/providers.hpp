@@ -2,7 +2,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 namespace providers {
-enum Id { Cloud, Hermes, Copilot, Count };
+enum Id { Cloud, Hermes, Copilot, Gemini, Count };
 // Full-screen TUIs expose relative page navigation, not a document length.
 inline constexpr int pageRadius = 8;
 inline std::string pageKeys(int delta) {
@@ -14,17 +14,18 @@ inline std::string pageKeys(int delta) {
 inline bool deviceCode = false;
 inline Id current = Cloud;
 inline bool local() { return current != Cloud; }
+inline bool gemini() { return current == Gemini; }
 inline bool copilot() { return current == Copilot; }
 inline const char *name() {
-  return copilot() ? "Copilot" : local() ? "Hermes" : "Codex";
+  return gemini() ? "Gemini" : copilot() ? "Copilot" : local() ? "Hermes" : "Codex";
 }
 inline const char *key() {
-  return copilot() ? "copilot" : local() ? "hermes" : "codex";
+  return gemini() ? "gemini" : copilot() ? "copilot" : local() ? "hermes" : "codex";
 }
-inline Id next(bool hermes, bool github) {
+inline Id next(bool hermes, bool github, bool google = false) {
   for (int i = 1; i <= Count; ++i) {
     auto p = Id((current + i) % Count);
-    if (p == Cloud || (p == Hermes && hermes) || (p == Copilot && github))
+    if (p == Cloud || (p == Hermes && hermes) || (p == Copilot && github) || (p == Gemini && google))
       return p;
   }
   return current;
