@@ -365,6 +365,9 @@ void initPaging() {
       }), nullptr);
 }
 
+void discardParked(providers::Id target) {
+  if (parked[target]) destroyTerminalWidget(exchange(parked[target], nullptr));
+}
 void toggleTerminal(providers::Id target) {
   ++clipboard::generation;
   if (!providers::local()) {
@@ -394,7 +397,7 @@ void toggleTerminal(providers::Id target) {
   if (exited(termWidget)) {
     setActivity("EXITED");
   } else if (providers::local()) {
-    setActivity(providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    setActivity(direct::ssh()?"CODEX SSH":direct::enabled()?"CODEX LOCAL":providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
   } else {
     connected = cloudConnected;
     setActivity(cloudState);
@@ -403,7 +406,27 @@ void toggleTerminal(providers::Id target) {
   }
 }
 
-bool hasParkedTerminal() { return parked[providers::Hermes] || parked[providers::Copilot] || parked[providers::Gemini]; }
+providers::Id parkedProvider() {
+  for (auto id : {providers::Native, providers::SSH, providers::Hermes, providers::Copilot, providers::Gemini})
+    if (parked[id]) return id;
+  return providers::Cloud;
+}
+
+bool confirmReplacement(GtkWindow *parent, providers::Id target) {
+  auto widget = providers::current == target ? termWidget : parked[target];
+  if (!widget || exited(widget)) return true;
+  auto d = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
+      GTK_BUTTONS_NONE, "Replace the running %s Codex terminal?",
+      target == providers::SSH ? "SSH" : "local");
+  gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
+      "Changing this connection can interrupt a running task.");
+  gtk_dialog_add_buttons(GTK_DIALOG(d), "Cancel", GTK_RESPONSE_CANCEL, "Replace", GTK_RESPONSE_ACCEPT, nullptr);
+  gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_CANCEL);
+  decorate(d);
+  auto result = gtk_dialog_run(GTK_DIALOG(d));
+  gtk_widget_destroy(d);
+  return result == GTK_RESPONSE_ACCEPT;
+}
 
 void dropCloudTerminal() {
   if (providers::local() && parked[providers::Cloud]) {
@@ -428,7 +451,7 @@ void openLocal(string sid, string profile, bool setup) {
     auto launched = static_cast<const char *>(
         g_object_get_data(G_OBJECT(termWidget), "local-session"));
     string original = launched ? launched : "";
-    bool same = providers::gemini() ? gemini::alreadyOpen(pid, sid, original)
+    bool same = direct::enabled() ? original == sid : providers::gemini() ? gemini::alreadyOpen(pid, sid, original)
         : providers::copilot() ? activeSession::copilot(pid, sid, original)
         : activeSession::hermes(hermes::profileHome(hermes::activeProfile()), pid, sid, original);
     if (same) {
@@ -476,8 +499,8 @@ void openTerminal(string path, string sid, string mode) {
   vte_terminal_set_scroll_on_output(terminal, FALSE);
   vte_terminal_set_scroll_on_keystroke(terminal, TRUE);
   bool paged = mode == "codex" || mode == "reattach" ||
-               (mode == "local" && providers::copilot() && !hermes::setup);
-  if (paged || (mode == "local" && !hermes::setup))
+               (mode == "local" && (providers::copilot() || direct::enabled()) && !hermes::setup && !direct::signingIn);
+  if (!direct::ssh() && !direct::signingIn && (paged || (mode == "local" && !hermes::setup)))
     g_object_set_data(G_OBJECT(termWidget), "image-paste", GINT_TO_POINTER(1));
   if (paged) {
     position() = {};
@@ -577,7 +600,7 @@ void openTerminal(string path, string sid, string mode) {
   gtk_widget_show(termWidget);
   gtk_widget_grab_focus(termWidget);
   if (mode == "local") {
-    setActivity(providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    setActivity(direct::ssh()?"CODEX SSH":direct::enabled()?"CODEX LOCAL":providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
     if (!sid.empty())
       g_object_set_data_full(G_OBJECT(termWidget), "local-session",
                              g_strdup(sid.c_str()), g_free);

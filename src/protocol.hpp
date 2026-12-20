@@ -5,7 +5,7 @@
 namespace cloudcli {
 inline nlohmann::json signedOutConfig(const nlohmann::json &config) {
   auto prefs = nlohmann::json::object();
-  for (auto key : {"theme", "font", "show_sessions", updates::preference})
+  for (auto key : {"theme", "font", "show_sessions", "codex_ssh", "codex_directory", updates::preference})
     if (config.contains(key))
       prefs[key] = config.at(key);
   return prefs;

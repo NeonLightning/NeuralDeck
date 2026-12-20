@@ -2,7 +2,7 @@
 
 NeuralDeck brings Codex, Hermes and GitHub Copilot together in one desktop terminal. Linux also supports Google Gemini through Antigravity CLI. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
 
-For remote sessions, you need a running CloudCLI server and a CloudCLI account. Install and sign in to Codex on that server.
+On Linux, choose **Local**, **SSH** or **CloudCLI** from the Codex connection menu. Windows uses CloudCLI for Codex.
 
 On Linux and Windows you can also run [local Hermes](#local-hermes) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) also runs locally through its own CLI.
 
@@ -42,8 +42,16 @@ Sign in on first launch. The AppImage stores settings separately from the extrac
 
 1. Extract the entire archive into a private folder you can write to. Keep `themes/` and `config.json` beside the executable.
 2. Run `./neuraldeck` on Linux or double-click `neuraldeck.exe` on Windows.
-3. Enter your CloudCLI server URL, username and password. Use HTTPS for remote connections.
-4. Choose **New Codex**, **Bash**, or a saved session from the sidebar.
+3. Choose your connection. Click the active **Codex** tab to change it later.
+4. Open a saved session from the sidebar or choose **New Codex**.
+
+### Codex connections
+
+- **Local** (Linux) runs Codex CLI on your computer. Install `codex` on PATH or in `~/.local/bin`, or set `NEURALDECK_CODEX_EXE` to the absolute executable path. Select a starting folder or leave it blank for home. You can also run `./neuraldeck --local --project /absolute/path`.
+- **SSH** (Linux) runs Codex CLI on a remote Unix host. Enter an OpenSSH alias or `user@host` and optionally a port. You can also run `./neuraldeck --ssh user@host --port 2222`. The remote shell needs `codex` on PATH or in `~/.local/bin`. OpenSSH handles host checks and authentication in the terminal. Files and image paste are unavailable over SSH.
+- **CloudCLI** uses a server running CloudCLI with Codex installed and signed in. Enter the server URL, username and password. Use HTTPS for remote connections. This mode also offers **Bash**.
+
+Local and SSH use the Codex CLI account on the selected machine. Complete sign-in there and choose **New Codex** if the login command exits. The sidebar reads up to 1,000 entries from the Codex session index. Use `/resume` inside Codex for conversations missing from the index.
 
 New Codex and Bash sessions start in the CloudCLI server’s working directory by default. To choose a different folder, enter an absolute path on the server such as `/srv/projects/example` under **Settings → Starting directory** and select **Save**. Clear the field and save to restore the server default. Existing sessions keep their own directories.
 
@@ -97,7 +105,7 @@ Select a local session to resume it. NeuralDeck reads up to 1,000 visible local 
 
 ## Saved CloudCLI logins
 
-Click the active **Codex** tab or open **Settings → Saved logins**. Select **New CloudCLI login** to add an account. For a saved account, leave the password blank and choose **Sign in**. If the token has expired, enter your password again. Switching accounts replaces the CloudCLI terminal and restores the selected account's starting directory and read status. The Hermes terminal stays open.
+Click the active **Codex** tab or open **Settings → Codex connection** on Linux or **Settings → Saved logins** on Windows. Select **New CloudCLI login** to add an account. For a saved account, leave the password blank and choose **Sign in**. If the token has expired, enter your password again. Switching accounts replaces the CloudCLI terminal and restores the selected account's starting directory and read status. The Hermes terminal stays open.
 
 Use **Forget saved login** (Windows **Forget**) for an inactive account. Use **Settings → Sign out** to remove the active CloudCLI account. Saved CloudCLI logins authenticate to your server. Codex uses the credentials configured on that server.
 
@@ -115,7 +123,7 @@ Click **Files** on the bottom bar to open or close the file manager below the te
 
 - Double-click a folder to enter it or a text file to preview it (up to 256 KiB). Use **Up** to go back a level.
 - Use **+ File**, **+ Folder**, **Rename**, or **Copy path**. **Delete** and the Delete key ask for confirmation first.
-- Codex and Bash browse the CloudCLI server. File operations are limited to registered projects and the entries CloudCLI exposes. Remote deletion is permanent, including a folder’s contents.
+- CloudCLI Codex and Bash browse the CloudCLI server. File operations are limited to registered projects and the entries CloudCLI exposes. Remote deletion is permanent, including a folder’s contents.
 - Hermes, Copilot and Gemini browse local files. Linux moves deleted items to Trash. Windows requests the Recycle Bin when available.
 
 Right-click a session to pin, rename, fork, archive, delete, or copy its ID. Use **Hide** to collapse the sidebar and the arrow tab to bring it back. **Settings** lets you override the theme font.
@@ -169,7 +177,7 @@ Build on Linux with a C++20 compiler. The scripts place packages and unpacked ap
 
 ### Linux
 
-Install CMake, pkg-config, GTK 3, VTE 2.91, libsoup 3, glib-networking, libsodium, SQLite 3, Fontconfig, nlohmann-json, binutils, tar, gzip, xz and zstd. The packaging script uses the Arch Linux library layout. Building the full archive also requires wl-clipboard, xclip and licenses.
+Install CMake, pkg-config, GTK 3, VTE 2.91, libsoup 3, glib-networking, libsodium, SQLite 3, Fontconfig, nlohmann-json, binutils, tar, gzip, xz and zstd. The packaging script uses the Arch Linux library layout. The compact build uses ImageMagick 7 to compress the theme chooser previews. The themes themselves retain their original colors. Building the full archive also requires wl-clipboard, xclip and licenses.
 
 ```sh
 ./build-linux.sh compact

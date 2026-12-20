@@ -218,6 +218,12 @@ void activate() {
 } // namespace
 void resetFiles() {
   ++generation;
+  if (toggle) gtk_widget_set_visible(toggle, !direct::ssh());
+  if (direct::ssh() && panel) {
+    gtk_widget_hide(panel);
+    gtk_button_set_label(GTK_BUTTON(toggle), "Files ▴");
+    return;
+  }
   if (!panel || !gtk_widget_get_visible(panel))
     return;
   gtk_list_store_clear(model);

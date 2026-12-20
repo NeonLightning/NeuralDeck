@@ -87,18 +87,21 @@ static void reloadSessions(bool automatic) {
     if (automatic && next == sessions) return;
     sessions = move(next);
     showRows();
-    if (!automatic)
+    if (!automatic && !direct::ssh())
       status(to_string(sessions.size()) + (providers::local()
           ? " local " + string(providers::name()) + " sessions" : " sessions loaded"));
   });
   if (providers::local()) {
     try {
       bool google = providers::gemini();
-      auto read = [google, github = providers::copilot(), profile = google ? string{} : hermes::activeProfile()] {
+      bool native = direct::enabled();
+      auto read = [google, native, remote = direct::ssh(), link = direct::connection,
+                   github = providers::copilot(), profile = google || native ? string{} : hermes::activeProfile()] {
+        if (native) return direct::history(remote, link);
         if (google) return gemini::sessions();
         return hermes::sessions(github, profile);
       };
-      if (!automatic && !google) return load->publish(read());
+      if (!automatic && !google && !native) return load->publish(read());
       load->local(read, [](Action fn) {
         g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, [](gpointer data) -> gboolean {
           (*static_cast<Action *>(data))();

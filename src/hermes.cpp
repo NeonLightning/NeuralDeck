@@ -128,7 +128,7 @@ vector<J> sessions(bool github, const string &name) {
 void spawn(VteTerminal *term, const string &id) {
   bool github = providers::copilot();
   bool google = providers::gemini();
-  auto exe = google ? gemini::executable() : executable(github);
+  auto exe = direct::enabled() ? direct::executable(direct::ssh()) : google ? gemini::executable() : executable(github);
   if (exe.empty()) {
     status(string(providers::name()) + " not found in PATH or ~/.local/bin");
     return;
@@ -162,11 +162,19 @@ void spawn(VteTerminal *term, const string &id) {
   }
   args.push_back("PATH=" + path);
   args.push_back(exe);
-  if (!google && !github && !profile.empty()) {
+  if (!direct::enabled() && !google && !github && !profile.empty()) {
     args.emplace_back("--profile");
     args.push_back(profile);
   }
-  if (setup) {
+  if (direct::enabled()) {
+    try { direct::appendArgs(args, id); }
+    catch (const exception &e) {
+      direct::signingIn = false;
+      status(e.what());
+      return;
+    }
+  }
+  else if (setup) {
     args.emplace_back((google || github) ? "login" : "model");
     if (github) args.emplace_back(providers::deviceCode ? "--device-code" : "--web-flow");
     setup = false;
@@ -178,8 +186,9 @@ void spawn(VteTerminal *term, const string &id) {
   for (auto &arg : args)
     argv.push_back(arg.data());
   argv.push_back(nullptr);
-  status(string(providers::name()) + " · local");
+  status(direct::ssh() ? "Codex · SSH · " + direct::host : string(providers::name()) + " · local");
   auto dir = google ? g_getenv("NEURALDECK_GEMINI_DIR") : nullptr;
+  if (providers::current == providers::Native && !direct::directory.empty()) dir = direct::directory.c_str();
   if (!dir || !g_path_is_absolute(dir)) dir = g_get_home_dir();
   vte_terminal_spawn_async(
       term, VTE_PTY_DEFAULT, dir, argv.data(), nullptr,

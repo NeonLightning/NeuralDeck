@@ -63,15 +63,28 @@ if [[ "$target" == compact || "$target" == all ]]; then
         cp -L "$file" "$payload/"
     done
     pack_runtime
+    # Only the compact chooser screenshots use indexed color. Keep the live
+    # theme artwork, original pixel dimensions and all other builds intact.
+    for theme in "$app"/themes/*.json; do
+        preview="${theme%.json}.png"
+        [[ -f "$preview" ]] || continue
+        magick "$preview" -strip +dither -colors 256 -define png:compression-level=9 "PNG8:$stage/preview.png"
+        if (( $(stat -c%s "$stage/preview.png") < $(stat -c%s "$preview") )); then
+            mv "$stage/preview.png" "$preview"
+        fi
+    done
     tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf - NeuralDeck | xz -6 -T1 > "$stage/compact.tar.xz"
-    if (( $(stat -c%s "$stage/compact.tar.xz") >= 20000000 )); then
-        echo "Compact package exceeds the 20 MB limit" >&2
+    if (( $(stat -c%s "$stage/compact.tar.xz") >= 18000000 )); then
+        echo "Compact package must stay below 18 MB" >&2
         exit 1
     fi
     mv "$stage/compact.tar.xz" dist/NeuralDeck-linux-x86_64-compact.tar.xz
     install_app dist/NeuralDeck-compact
 fi
 if [[ "$target" == compact ]]; then exit 0; fi
+if [[ "$target" == all ]]; then
+    cp -r themes "$app/"
+fi
 
 rm -f "$payload/compact"
 bash packaging/clipboard.sh "$payload"

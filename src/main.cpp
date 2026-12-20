@@ -1,4 +1,5 @@
 #include "icon.hpp"
+#include "ui.hpp"
 #include "client.hpp"
 #include "hermes.hpp"
 #include "logins.hpp"
@@ -7,7 +8,7 @@
 
 bool login(bool allowLocal) {
   auto d = gtk_dialog_new_with_buttons(
-      allowLocal ? "NeuralDeck — Sign in" : "NeuralDeck — CloudCLI sign in",
+      allowLocal ? "NeuralDeck — Sign in" : "NeuralDeck — Codex connection",
       win ? GTK_WINDOW(win) : nullptr, GTK_DIALOG_MODAL, "Cancel",
       GTK_RESPONSE_CANCEL, "Sign in", GTK_RESPONSE_OK, nullptr);
   // The startup dialog appears before the terminal's theme is loaded.
@@ -40,7 +41,24 @@ bool login(bool allowLocal) {
     gtk_notebook_append_page(GTK_NOTEBOOK(tabs), panel, gtk_label_new(name));
     return panel;
   };
-  b = page("Codex");
+  auto codexPage = page("Codex");
+  auto mode = gtk_combo_box_text_new();
+  for (auto name : {"CloudCLI", "Local", "SSH"})
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode), name);
+  pack(codexPage, label("Codex connection"));
+  pack(codexPage, mode);
+  auto stack = gtk_stack_new();
+  gtk_stack_set_homogeneous(GTK_STACK(stack), false);
+  pack(codexPage, stack);
+  auto section = [stack](const char *id) {
+    auto content = box(true, 8);
+    gtk_stack_add_named(GTK_STACK(stack), content, id);
+    return content;
+  };
+  b = section("cloud");
+  constexpr int returnCloud = 18;
+  if (win && providers::current != providers::Cloud && !str(config,"auth_token").empty())
+    button(b, "Return to CloudCLI", [d]{ gtk_dialog_response(GTK_DIALOG(d), returnCloud); });
   pack(b, label("Sign in to the CloudCLI server that runs Codex."));
   auto field = [&](string name, string key) {
     pack(b, label(name));
@@ -96,7 +114,41 @@ bool login(bool allowLocal) {
     pack(b, label("Switching accounts replaces the CloudCLI terminal."));
   gtk_label_set_max_width_chars(GTK_LABEL(err), 44);
   gtk_label_set_line_wrap(GTK_LABEL(err), true);
-  pack(b, err);
+  pack(codexPage, err);
+  auto local = section("local");
+  pack(local, label("Run Codex CLI on this computer."));
+  pack(local, label("Starting folder"));
+  auto folder = gtk_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(folder), "Home folder");
+  gtk_entry_set_text(GTK_ENTRY(folder), direct::directory.c_str());
+  pack(local, folder);
+  if (direct::executable(false).empty())
+    pack(local, label("Install codex on PATH or in ~/.local/bin."));
+  auto remote = section("ssh");
+  pack(remote, label("OpenSSH destination"));
+  auto host = gtk_entry_new(), port = gtk_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(host), "user@host or SSH config alias");
+  gtk_entry_set_placeholder_text(GTK_ENTRY(port), "Use SSH config or port 22");
+  gtk_entry_set_text(GTK_ENTRY(host), direct::host.c_str());
+  gtk_entry_set_text(GTK_ENTRY(port), direct::port.c_str());
+  pack(remote, host);
+  pack(remote, label("Port (optional)"));
+  pack(remote, port);
+  pack(remote, label("SSH prompts appear in the terminal."));
+  pack(remote, label("Install Codex CLI on the remote host."));
+  for (auto entry : {folder, host, port})
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
+  constexpr int directLogin = 17;
+  button(local, "Sign in with ChatGPT", [d]{ gtk_dialog_response(GTK_DIALOG(d), directLogin); });
+  button(remote, "Sign in to remote Codex with a device code", [d]{ gtk_dialog_response(GTK_DIALOG(d), directLogin); });
+  auto change = [=] {
+    int index = gtk_combo_box_get_active(GTK_COMBO_BOX(mode));
+    gtk_stack_set_visible_child_name(GTK_STACK(stack), index == 1 ? "local" : index == 2 ? "ssh" : "cloud");
+    auto submit = gtk_dialog_get_widget_for_response(GTK_DIALOG(d), GTK_RESPONSE_OK);
+    gtk_button_set_label(GTK_BUTTON(submit), index == 1 ? "Open Codex" : index == 2 ? "Connect" : "Sign in");
+    gtk_label_set_text(GTK_LABEL(err), "");
+  };
+  action(mode, "changed", change);
   GtkWidget *profiles = nullptr;
   constexpr int useHermes = 10, setupHermes = 11, useCopilot = 12,
                 setupCopilot = 13, deviceCopilot = 14, useGoogle = 15, setupGoogle = 16;
@@ -146,13 +198,59 @@ bool login(bool allowLocal) {
       d);
   gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_OK);
   gtk_widget_show_all(d);
-  gtk_widget_grab_focus(text(url).empty()    ? url
+  gtk_combo_box_set_active(GTK_COMBO_BOX(mode), direct::choice == providers::SSH ? 2 :
+                           direct::choice == providers::Native ? 1 : 0);
+  gtk_widget_grab_focus(direct::choice == providers::SSH ? host :
+                        direct::choice == providers::Native ? folder : text(url).empty()    ? url
                         : text(user).empty() ? user
                                              : pw);
   bool ok = false;
   int response;
   while (true) {
     response = gtk_dialog_run(GTK_DIALOG(d));
+    if (response == returnCloud) {
+      direct::choice = providers::Cloud;
+      ok = true;
+      break;
+    }
+    int selected = gtk_combo_box_get_active(GTK_COMBO_BOX(mode));
+    if (selected && (response == GTK_RESPONSE_OK || response == directLogin)) {
+      bool ssh = selected == 2;
+      try {
+        if (direct::executable(ssh).empty())
+          throw runtime_error(ssh ? "OpenSSH was not found." : "Install Codex CLI and reopen NeuralDeck.");
+        auto next = config;
+        if (ssh) {
+          if (!direct::validHost(text(host)) || !direct::validPort(text(port)))
+            throw runtime_error("Enter an SSH alias or user@host and an optional port from 1 to 65535.");
+          next["codex_ssh"] = {{"host", text(host)}, {"port", text(port)}};
+        } else {
+          auto path = text(folder);
+          if (!path.empty() && (!fs::path(path).is_absolute() || !fs::is_directory(path)))
+            throw runtime_error("Choose an existing absolute folder or leave it empty.");
+          next["codex_directory"] = path;
+        }
+        bool replace = response == directLogin || (ssh ?
+            direct::host != text(host) || direct::port != text(port) :
+            direct::directory != text(folder));
+        if (win && replace && !confirmReplacement(GTK_WINDOW(d), ssh ? providers::SSH : providers::Native))
+          continue;
+        swap(config, next);
+        try { save(); } catch (...) { swap(config, next); throw; }
+        if (ssh) {
+          direct::host = text(host);
+          direct::port = text(port);
+        } else direct::directory = text(folder);
+        direct::choice = ssh ? providers::SSH : providers::Native;
+        direct::signingIn = response == directLogin;
+        if (!win) providers::current = direct::choice;
+        ok = true;
+        break;
+      } catch (const exception &e) {
+        gtk_label_set_text(GTK_LABEL(err), e.what());
+        continue;
+      }
+    }
     if (response != GTK_RESPONSE_OK && response != GTK_RESPONSE_REJECT)
       break;
     try {
@@ -266,6 +364,7 @@ bool login(bool allowLocal) {
       }
       unread::active.clear();
       ++account;
+      direct::choice = providers::Cloud;
       ok = true;
       break;
     } catch (const exception &e) {
@@ -338,11 +437,28 @@ int main(int argc, char **argv) {
     g_set_application_name("NeuralDeck");
     gtk_init(&argc, &argv);
     setApplicationIcon();
+    direct::directory = str(config, "codex_directory");
+    if (config.contains("codex_ssh")) {
+      direct::host = str(config["codex_ssh"], "host");
+      direct::port = str(config["codex_ssh"], "port");
+    }
     bool signin =
         str(config, "auth_token").empty() || str(config, "url").empty();
     for (int i = 1; i < argc; i++) {
       string arg = argv[i];
-      if (arg == "--gemini") {
+      if (arg == "--local" || arg == "--ssh") {
+        bool ssh = arg == "--ssh";
+        if (direct::executable(ssh).empty()) throw runtime_error(ssh ? "OpenSSH not found" : "Codex CLI not found");
+        if (ssh) {
+          if (++i >= argc || !direct::validHost(argv[i])) throw runtime_error("Expected an SSH destination");
+          direct::host = argv[i];
+          direct::port.clear();
+        }
+        providers::current = direct::choice = ssh ? providers::SSH : providers::Native;
+      } else if (arg == "--port" && i+1 < argc && direct::ssh()) {
+        direct::port = argv[++i];
+        if (!direct::validPort(direct::port)) throw runtime_error("Invalid SSH port");
+      } else if (arg == "--gemini") {
         if (gemini::executable().empty()) throw runtime_error("Antigravity CLI not found");
         providers::current = providers::Gemini;
       } else if (arg == "--copilot") {
@@ -355,14 +471,19 @@ int main(int argc, char **argv) {
         providers::current = providers::Hermes;
       } else if (arg == "--login")
         signin = true;
-      else if (arg == "--project" && i + 1 < argc)
-        config["project"] = argv[++i];
+      else if (arg == "--project" && i + 1 < argc) {
+        if (direct::enabled()) direct::directory = argv[++i];
+        else config["project"] = argv[++i];
+      }
       else {
-        cout << "neuraldeck [--login | --hermes | --copilot | --gemini] [--project PATH]"
+        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] | --hermes | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }
     }
+    if (providers::current == providers::Native && !direct::directory.empty() &&
+        (!fs::path(direct::directory).is_absolute() || !fs::is_directory(direct::directory)))
+      throw runtime_error("Choose an existing absolute starting folder.");
     if (providers::local())
       return desktop();
     if (!signin) {

@@ -3,6 +3,7 @@
 #include "gemini.hpp"
 #include "hermes_data.hpp"
 #include "client.hpp"
+#include "codex_linux.hpp"
 
 namespace gemini {
 string executable();

@@ -2,7 +2,7 @@
 #include "unread.hpp"
 #include <sodium.h>
 namespace {
-constexpr const char *fields[] = {"url", "username", "auth_token", "api_key", "saved_logins", unread::key};
+constexpr const char *fields[] = {"url", "username", "auth_token", "api_key", "codex_ssh", "codex_directory", "saved_logins", unread::key};
 constexpr size_t N = crypto_secretbox_NONCEBYTES, M = crypto_secretbox_MACBYTES;
 struct Key {
   unsigned char bytes[crypto_secretbox_KEYBYTES];

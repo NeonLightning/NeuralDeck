@@ -57,7 +57,7 @@ static void showShortcuts() {
     gtk_widget_grab_focus(termWidget);
 }
 void help() {
-  auto d = dialog(providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
+  auto d = dialog(direct::enabled()?"Codex commands and skills":providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
   auto tabs = gtk_notebook_new();
   pack(gtk_dialog_get_content_area(GTK_DIALOG(d)), tabs, true);
   for (bool skill : {false, true}) {
@@ -67,7 +67,7 @@ void help() {
                              label(skill ? "Skills" : "Commands"));
     pack(b, query);
     pack(b, scroll(list), true);
-    auto items = providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
+    auto items = direct::enabled() ? (skill ? J::array({{"/skills", "List Codex skills"}}) : J::parse(suggestions)) : providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
     for (auto &i : items) {
       string cmd = skill && !providers::local() ? "$" + str(i, "name") : i.at(0).get<string>();
       string desc = skill && !providers::local() ? str(i, "description") : i.at(1).get<string>();
@@ -111,7 +111,32 @@ void help() {
   gtk_dialog_run(GTK_DIALOG(d));
   gtk_widget_destroy(d);
 }
+namespace { void providerControls(); }
 static void chooseLogin() {
+  if (direct::codex()) {
+    auto previousAccount = account;
+    auto previousHost = direct::host, previousPort = direct::port, previousDir = direct::directory;
+    if (!login()) return;
+    auto target = direct::choice;
+    bool changed = previousAccount != account || direct::signingIn ||
+        (target == providers::SSH && (previousHost != direct::host || previousPort != direct::port)) ||
+        (target == providers::Native && previousDir != direct::directory);
+    if (target != providers::current) {
+      if (changed) discardParked(target);
+      switchProvider(target);
+    } else {
+      clearSessions();
+      gtk_entry_set_text(GTK_ENTRY(searchBox), "");
+      if (target == providers::Cloud) {
+        openTerminal(project(), "", "bash");
+        loadSkills();
+      } else if (changed || !termWidget || g_object_get_data(G_OBJECT(termWidget), "exited")) {
+        openTerminal("", "", "local");
+      } else gtk_widget_grab_focus(termWidget);
+      refresh();
+    }
+    return;
+  }
   if (providers::gemini()) {
     auto d = dialog("Google Gemini", 430, 180);
     auto box = gtk_dialog_get_content_area(GTK_DIALOG(d));
@@ -165,14 +190,6 @@ static void chooseLogin() {
       openLocal("", profile, response == GTK_RESPONSE_APPLY);
     return;
   }
-  if (!login())
-    return;
-  gtk_entry_set_text(GTK_ENTRY(searchBox), "");
-  // Discard the previous account's rows before starting any requests.
-  clearSessions();
-  openTerminal(project(), "", "bash");
-  refresh();
-  loadSkills();
 }
 static void accountAction() {
   if (str(config, "auth_token").empty()) {
@@ -210,8 +227,9 @@ static void accountAction() {
     status("CloudCLI signed out");
     return;
   }
-  if (hasParkedTerminal()) {
-    switchProvider();
+  if (auto target = parkedProvider(); target != providers::Cloud) {
+    if (target == providers::Native || target == providers::SSH) direct::choice = target;
+    switchProvider(target);
     dropCloudTerminal();
     skills = J::array();
     status("CloudCLI signed out");
@@ -394,7 +412,7 @@ static void settings(bool picker, bool focusAccount = false) {
   pack(top, current, true);
   GtkWidget *accountButton = nullptr;
   if (!picker) {
-    accountButton=button(top, providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::local()?"Hermes profile":"Saved logins",
+    accountButton=button(top, direct::codex()?"Codex connection":providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::local()?"Hermes profile":"Saved logins",
            [d] { gtk_dialog_response(GTK_DIALOG(d), GTK_RESPONSE_YES); });
     if(!providers::local())
       button(top,str(config,"auth_token").empty()?"Sign in":"Sign out",
@@ -481,7 +499,7 @@ static void settings(bool picker, bool focusAccount = false) {
   pack(row, font);
   pack(b, row);
   if (!picker) {
-    addDirectory(b);
+    if (!providers::local()) addDirectory(b);
     addUpdates(b);
   }
   action(reset, "toggled", [=] {
@@ -599,7 +617,9 @@ namespace {
 GtkWidget *newButton, *bashButton, *codexTab, *hermesTab,*copilotTab,*geminiTab;
 void providerControls() {
   gtk_button_set_label(GTK_BUTTON(newButton), (string("New ")+providers::name()).c_str());
-  css(codexTab,providers::local()?"codex-tab":"new");
+  css(codexTab,direct::codex()?"new":"codex-tab");
+  gtk_button_set_label(GTK_BUTTON(codexTab), direct::choice == providers::SSH ? "Codex · SSH" :
+                       direct::choice == providers::Native ? "Codex · Local" : "Codex");
   css(hermesTab,providers::current==providers::Hermes?"new":"hermes-tab");
   css(geminiTab, providers::gemini() ? "new" : "gemini-tab");
   gtk_widget_set_visible(geminiTab, !gemini::executable().empty());
@@ -613,11 +633,16 @@ void providerControls() {
 }
 void switchProvider(){
  auto target=providers::next(!hermes::executable().empty(),!hermes::executable(true).empty(),!gemini::executable().empty());
+ if(target==providers::Cloud) target=direct::choice;
  if(target!=providers::current)switchProvider(target);
 }
 void switchProvider(providers::Id target){
  if(target==providers::current){chooseLogin();return;}
- if(target==providers::Cloud && str(config,"auth_token").empty() && !login())return;
+ if(target==providers::Cloud && str(config,"auth_token").empty()){
+   if(!login()) return;
+   target=direct::choice;
+   if (target == providers::Cloud || direct::signingIn) discardParked(target);
+ }
  clearSessions();
  toggleTerminal(target);
  providerControls();
@@ -672,12 +697,12 @@ int desktop() {
   auto tabs = box(false, 0);
   styleClass(tabs, "linked");
   pack(toolbar, tabs);
-  codexTab = button(tabs,"Codex",[]{switchProvider(providers::Cloud);});
+  codexTab = button(tabs,"Codex",[]{switchProvider(direct::choice);});
   hermesTab = button(tabs,"Hermes",[]{switchProvider(providers::Hermes);});
   geminiTab = button(tabs,"Gemini",[]{switchProvider(providers::Gemini);});
   gtk_widget_set_tooltip_text(geminiTab,"Google Antigravity CLI · click again to sign in");
   copilotTab = button(tabs,"Copilot",[]{switchProvider(providers::Copilot);});
-  gtk_widget_set_tooltip_text(codexTab, "CloudCLI · click again for saved logins (F8 to switch)");
+  gtk_widget_set_tooltip_text(codexTab, "Click the active tab to choose Local, SSH or CloudCLI");
   gtk_widget_set_tooltip_text(hermesTab,"Local Hermes · click again to sign in or switch profiles");
   gtk_widget_set_tooltip_text(copilotTab,"Local GitHub Copilot · click again to sign in");
   newButton = button(toolbar, "New Codex", [] {
