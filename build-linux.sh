@@ -63,17 +63,25 @@ if [[ "$target" == compact || "$target" == all ]]; then
         cp -L "$file" "$payload/"
     done
     pack_runtime
-    # Only the compact chooser screenshots use indexed color. Keep the live
-    # theme artwork, original pixel dimensions and all other builds intact.
+    # Keep all images at their original dimensions. Only the compact copy
+    # gets indexed previews and indexed artwork for the largest backgrounds.
+    index_png() {
+        local png="$1"
+        [[ -f "$png" ]] || return 0
+        magick "$png" -strip +dither -colors 128 -define png:compression-level=9 "PNG8:$stage/indexed.png"
+        if (( $(stat -c%s "$stage/indexed.png") < $(stat -c%s "$png") )); then
+            mv "$stage/indexed.png" "$png"
+        fi
+    }
     for theme in "$app"/themes/*.json; do
-        preview="${theme%.json}.png"
-        [[ -f "$preview" ]] || continue
-        magick "$preview" -strip +dither -colors 256 -define png:compression-level=9 "PNG8:$stage/preview.png"
-        if (( $(stat -c%s "$stage/preview.png") < $(stat -c%s "$preview") )); then
-            mv "$stage/preview.png" "$preview"
+        base=${theme%.json}
+        index_png "$base.png"
+        if [[ -f "$base.screen.png" ]] && (( $(stat -c%s "$base.screen.png") > 1000000 )); then
+            index_png "$base.screen.png"
+            index_png "$base.sidebar.png"
         fi
     done
-    tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf - NeuralDeck | xz -6 -T1 > "$stage/compact.tar.xz"
+    tar --owner=0 --group=0 --numeric-owner -C "$stage" -cf - NeuralDeck | xz -9 -T1 > "$stage/compact.tar.xz"
     if (( $(stat -c%s "$stage/compact.tar.xz") >= 18000000 )); then
         echo "Compact package must stay below 18 MB" >&2
         exit 1

@@ -445,13 +445,6 @@ void addUpdates(GtkWidget *content) {
     savePreferences();
   });
   pack(row, toggle);
-  auto notifications = gtk_check_button_new_with_label("Notify when background tasks finish or need input");
-  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(notifications), config.value(alerts::preference,true));
-  action(notifications,"toggled",[notifications]{
-    config[alerts::preference] = bool(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(notifications)));
-    savePreferences();
-  });
-  pack(content,notifications);
   auto info = box(false, 8);
   pack(content, info);
   updateLabel = label("");

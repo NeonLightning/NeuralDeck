@@ -1,0 +1,31 @@
+{
+  "background": "#17110c",
+  "foreground": "#fff0c9",
+  "panel": "#3c261c",
+  "accent": "#ffbd64",
+  "secondary": "#eb865c",
+  "muted": "#d5ad79",
+  "rule": "#ae744a",
+  "font": "Comic Mono Bold 12",
+  "cursor": "BLOCK",
+  "palette": [
+    "100d09",
+    "ff6359",
+    "9fff30",
+    "ffdd36",
+    "93aaff",
+    "ff80ef",
+    "32f1ff",
+    "fff8df",
+    "898fab",
+    "ff7463",
+    "bbff31",
+    "ffbe0a",
+    "b8c6ff",
+    "ea5839",
+    "efdbb2",
+    "ffffff"
+  ],
+  "ui_font": "Comic Neue",
+  "ui_size": 16
+}

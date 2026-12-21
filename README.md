@@ -14,7 +14,7 @@ Close the old app first. The Linux AppImage imports the previous configuration o
 
 ## Download
 
-Choose one package from the [latest release](https://github.com/NeonLightning/NeuralDeck/releases/latest). The packages include [21 themes](THEMES.md), preview images, and fonts.
+Choose one package from the [latest release](https://github.com/NeonLightning/NeuralDeck/releases/latest). The packages include [26 themes](THEMES.md), preview images, and fonts.
 
 | Platform | Package | When to choose it |
 | --- | --- | --- |
@@ -134,10 +134,6 @@ Selecting a session that NeuralDeck recognizes as active brings its terminal int
 
 The visible sessions list checks for changes every five seconds on the active tab. Checks pause while the sidebar is hidden or the window is minimized. Press **F5** for an immediate refresh. An alternate icon, dot or Windows asterisk marks sessions with activity since you last opened them. NeuralDeck treats the first list as read and keeps encrypted read times on this device until sign-out. CloudCLI supplies activity timestamps, so changes other than messages can also trigger a marker.
 
-### Background task notifications
-
-NeuralDeck can notify you when an agent needs input or finishes while you’re using another tab or app. Turn these alerts on or off in **Settings**. They are on by default. Alerts show the provider and status only. Detection uses visible CLI prompts, so changes in wording can cause missed or incorrect alerts.
-
 ### Files
 
 Press **F9** or click **Files** on the bottom bar to open or close the file manager below the terminal. On Linux, drag the divider to resize it. **Current** returns to the terminal’s working folder. When a shell does not report directory changes, NeuralDeck uses its starting folder.
@@ -206,7 +202,7 @@ Build on Linux with a C++20 compiler. The scripts place packages and unpacked ap
 
 ### Linux
 
-Install CMake, pkg-config, GTK 3, VTE 2.91, libsoup 3, glib-networking, libsodium, SQLite 3, Fontconfig, nlohmann-json, binutils, tar, gzip, xz and zstd. The packaging script uses the Arch Linux library layout. The compact build uses ImageMagick 7 to compress the theme chooser previews. The themes themselves retain their original colors. Building the full archive also requires wl-clipboard, xclip and licenses.
+Install CMake, pkg-config, GTK 3, VTE 2.91, libsoup 3, glib-networking, libsodium, SQLite 3, Fontconfig, nlohmann-json, binutils, tar, gzip, xz and zstd. The packaging script uses the Arch Linux library layout. The compact build uses ImageMagick 7 to reduce the color palette of theme previews and the largest background images. It preserves their pixel dimensions. Building the full archive also requires wl-clipboard, xclip and licenses.
 
 ```sh
 ./build-linux.sh compact

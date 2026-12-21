@@ -1,0 +1,31 @@
+{
+  "background": "#0e0d0d",
+  "foreground": "#f7eee3",
+  "panel": "#211b19",
+  "accent": "#ff443d",
+  "secondary": "#dc342f",
+  "muted": "#c7c0b3",
+  "rule": "#a82b26",
+  "font": "FantasqueSansM Nerd Font Mono Bold 13",
+  "cursor": "BLOCK",
+  "palette": [
+    "0c0e14",
+    "f08776",
+    "88d6a6",
+    "f7c77d",
+    "80b5d9",
+    "ed9aad",
+    "6ccebc",
+    "ffedc9",
+    "70988e",
+    "ffab95",
+    "9afbd7",
+    "ffb347",
+    "a1cfea",
+    "ff7954",
+    "86e2bb",
+    "edfff7"
+  ],
+  "ui_font": "Bangers",
+  "ui_size": 18
+}

@@ -2,7 +2,7 @@
 
 Press **F4** in NeuralDeck to switch themes. Open **Settings** to change the font. Select any preview below to see it at full size.
 
-[Terminal colors](#terminal-colors) · [Hackers](#hackers) · [City and retro](#city-and-retro) · [Editing themes](#editing-themes)
+[Terminal colors](#terminal-colors) · [Flower Child and Punk Anarchy](#flower-child-and-punk-anarchy) · [Hackers](#hackers) · [City and retro](#city-and-retro) · [Editing themes](#editing-themes)
 
 ## Terminal colors
 
@@ -25,6 +25,37 @@ Press **F4** in NeuralDeck to switch themes. Open **Settings** to change the fon
     <td width="50%" align="center">
       <strong>Light</strong><br>
       <a href="themes/Light.png"><img src="themes/Light.png" width="675" alt="Light theme preview"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Phosphor Violet</strong><br>
+      <a href="themes/Phosphor%20Violet.png"><img src="themes/Phosphor%20Violet.png" width="675" alt="Phosphor Violet theme preview"></a>
+    </td>
+    <td width="50%" align="center">
+      <strong>Arctic</strong><br>
+      <a href="themes/Arctic.png"><img src="themes/Arctic.png" width="675" alt="Arctic theme preview"></a>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>Solar Flare</strong><br>
+      <a href="themes/Solar%20Flare.png"><img src="themes/Solar%20Flare.png" width="675" alt="Solar Flare theme preview"></a>
+    </td>
+  </tr>
+</table>
+
+## Flower Child and Punk Anarchy
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Flower Child</strong><br>
+      <a href="themes/Flower%20Child.png"><img src="themes/Flower%20Child.png" width="675" alt="Flower Child theme preview"></a>
+    </td>
+    <td width="50%" align="center">
+      <strong>Punk Anarchy</strong><br>
+      <a href="themes/Punk%20Anarchy.png"><img src="themes/Punk%20Anarchy.png" width="675" alt="Punk Anarchy theme preview"></a>
     </td>
   </tr>
 </table>

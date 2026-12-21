@@ -1,0 +1,276 @@
+window,
+dialog,
+notebook,
+notebook header,
+notebook stack,
+menu,
+menuitem,
+list,
+list row,
+viewport {
+  background: #0e0d0d;
+  color: #f7eee3;
+  font-family: "sans-serif", monospace;
+}
+
+#bar,
+#status {
+  background: #211b19;
+}
+
+#bar {
+  border-bottom: 2px solid #dc342f;
+  padding: 7px 12px;
+}
+
+#status {
+  color: #c7c0b3;
+  border-top: 1px solid #a82b26;
+  padding: 5px 10px;
+}
+
+label {
+  color: inherit;
+}
+
+.app-title {
+  color: #ff443d;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+button,
+entry,
+combobox button {
+  color: #ff443d;
+  background: #0e0d0d;
+  border: 1px solid #a82b26;
+  border-radius: 0px;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 4px 10px;
+}
+
+entry {
+  color: #f7eee3;
+  caret-color: #ff443d;
+}
+
+entry image,
+entry placeholder,
+.dim-label {
+  color: #c7c0b3;
+  opacity: 1;
+}
+
+entry:focus,
+button:focus {
+  border-color: #ff443d;
+}
+
+list row:hover {
+  background: #0e0d0d;
+  border-left-color: #dc342f;
+  color: #ff443d;
+}
+
+list row:selected,
+button:hover,
+menuitem:hover,
+#new {
+  background: #ff443d;
+  color: #0e0d0d;
+  border-color: #ff443d;
+}
+
+list row:selected label {
+  color: #0e0d0d;
+}
+
+menuitem:hover .dim-label {
+  color: #0e0d0d;
+}
+
+paned separator {
+  background: #a82b26;
+  min-width: 2px;
+}
+
+scrollbar slider {
+  background: #a82b26;
+}
+
+#bar {
+  background: linear-gradient(#49464a, #29282e 52%, #17161c);
+  border-bottom: 2px solid #07070a;
+  padding: 5px 10px;
+}
+
+#bar button {
+  background: linear-gradient(#48474e, #26232d);
+  color: #fff1cd;
+  border: 1px solid #0a0a10;
+  border-radius: 3px;
+  box-shadow: inset 0 1px #78767e, 0 2px #050507;
+}
+
+#bar #new {
+  background: linear-gradient(#ff845b, #c92e30);
+  color: white;
+  font-weight: bold;
+}
+
+#bar button:hover,
+#bar #new:hover {
+  background: #773547;
+}
+
+.app-title {
+  color: #ff5088;
+  background: #200e14;
+  border: 2px inset #504953;
+  padding: 2px 6px;
+  text-shadow: 0 0 5px #dc164e;
+}
+
+#sidebar,
+#sidebar list,
+#sidebar viewport,
+#terminal-frame {
+  background: transparent;
+}
+
+#terminal-frame {
+  padding: 6px 12px;
+}
+
+/* Sessions */
+#sidebar > box > label {
+  background: rgba(12, 10, 10, .90);
+  border-left: 4px solid #e83229;
+  padding: 1px 8px 0;
+  color: #f7eee3;
+  font: 19px "Stardos Stencil", serif;
+  letter-spacing: 1px;
+}
+
+#sidebar button {
+  background: #100d0d;
+  border: 1px solid #a82b26;
+  padding: 3px 10px;
+  color: #ff5449;
+}
+
+#sidebar > box button label {
+  font: 16px "Bangers", sans-serif;
+  letter-spacing: 1px;
+}
+
+#sidebar button:focus,
+#sidebar button:hover {
+  background: #921914;
+  border-color: #ff5449;
+  color: #fff6ea;
+}
+
+#sidebar entry {
+  background: rgba(12, 10, 10, .95);
+  border: 1px solid #92221e;
+  color: #f7eee3;
+  padding: 2px 8px;
+}
+
+#sidebar entry.search {
+  font: 15px "FantasqueSansM Nerd Font Mono", monospace;
+}
+
+#sidebar entry image {
+  color: #ff5449;
+}
+
+#sidebar entry:focus {
+  border-color: #ff443d;
+}
+
+#sidebar row {
+  background: rgba(10, 8, 8, .68);
+  color: #f7eee3;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-bottom: 1px solid rgba(168, 43, 38, .64);
+  text-shadow: 0 1px 2px #000;
+}
+
+#sidebar row box label {
+  font: bold 16px "FantasqueSansM Nerd Font Mono", monospace;
+}
+
+#sidebar row box label.dim-label {
+  font: 13px "FantasqueSansM Nerd Font Mono", monospace;
+  color: #c7c0b3;
+}
+
+#sidebar row:hover {
+  background: rgba(51, 13, 12, .86);
+  border-left-color: #a82b26;
+  color: #fff6ed;
+}
+
+#sidebar row:selected {
+  background: linear-gradient(100deg, rgba(146, 21, 17, .98), rgba(94, 12, 10, .78));
+  border-left-color: #ff443d;
+  border-bottom-color: #cc312a;
+}
+
+#sidebar row:selected label {
+  color: #fff6ea;
+}
+
+#sidebar row:selected label.dim-label {
+  color: #f0d4c8;
+}
+
+#status {
+  background: #0c1b1b;
+  color: #79ecd3;
+  border-top: 1px solid #46615a;
+  font-family: monospace;
+}
+
+#sessions-scroll,
+#sessions-scroll undershoot,
+#sessions-scroll overshoot,
+#sessions-scroll junction,
+#sessions-scroll scrollbar,
+#sessions-scroll scrollbar * {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: none;
+  padding: 0;
+  margin: 0;
+}
+
+#sessions-scroll scrollbar {
+  min-width: 10px;
+  opacity: 0;
+}
+
+#sessions-scroll scrollbar:hover,
+#sessions-scroll scrollbar.moving,
+#sessions-scroll scrollbar:active {
+  opacity: 1;
+}
+
+#sessions-scroll scrollbar slider {
+  background: #a82b26;
+  min-width: 8px;
+  min-height: 32px;
+  border-radius: 0;
+}
+
+#sessions-scroll scrollbar slider:hover,
+#sessions-scroll scrollbar slider:active {
+  background: #c7c0b3;
+}

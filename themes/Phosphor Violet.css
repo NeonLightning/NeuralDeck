@@ -1,0 +1,163 @@
+window,
+dialog,
+notebook,
+notebook header,
+notebook stack,
+menu,
+menuitem,
+list,
+list row,
+viewport {
+  background: #150d20;
+  color: #d5a8ff;
+  font-family: "sans-serif", monospace;
+}
+
+#sidebar,
+#sidebar list,
+#sidebar row,
+#bar,
+#status {
+  background: #2b1938;
+}
+
+#bar {
+  border-bottom: 2px solid #be88f4;
+  padding: 7px 12px;
+}
+
+#status {
+  color: #d5a8ff;
+  border-top: 1px solid #be88f4;
+  padding: 5px 10px;
+}
+
+label {
+  color: inherit;
+}
+
+.app-title {
+  color: #be88f4;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+button,
+entry,
+combobox button {
+  color: #be88f4;
+  background: #150d20;
+  border: 1px solid #be88f4;
+  border-radius: 4px;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 4px 10px;
+}
+
+entry {
+  color: #d5a8ff;
+  caret-color: #be88f4;
+}
+
+entry image,
+entry placeholder,
+.dim-label {
+  color: #d5a8ff;
+  opacity: 1;
+}
+
+entry:focus,
+button:focus {
+  border-color: #be88f4;
+}
+
+button.theme-choice {
+  border-color: alpha(#be88f4, 0.42);
+}
+
+button.theme-choice:focus {
+  outline: none;
+  background: #2b1938;
+  color: #be88f4;
+  border-color: #be88f4;
+  box-shadow: inset 0 0 0 2px #be88f4, inset 5px 0 0 #be88f4;
+  transition: none;
+}
+
+#sidebar row {
+  border-bottom: 1px solid #be88f4;
+  border-left: 3px solid transparent;
+}
+
+#sidebar row:hover,
+list row:hover {
+  background: #150d20;
+  border-left-color: #be88f4;
+  color: #be88f4;
+}
+
+#sidebar row:selected,
+list row:selected,
+button:hover,
+menuitem:hover,
+#new {
+  background: #be88f4;
+  color: #150d20;
+  border-color: #be88f4;
+}
+
+#sidebar row:selected label,
+list row:selected label {
+  color: #150d20;
+}
+
+menuitem:hover .dim-label {
+  color: #150d20;
+}
+
+paned separator {
+  background: #be88f4;
+  min-width: 2px;
+}
+
+scrollbar slider {
+  background: #be88f4;
+}
+
+#sessions-scroll,
+#sessions-scroll undershoot,
+#sessions-scroll overshoot,
+#sessions-scroll junction,
+#sessions-scroll scrollbar,
+#sessions-scroll scrollbar * {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: none;
+  padding: 0;
+  margin: 0;
+}
+
+#sessions-scroll scrollbar {
+  min-width: 10px;
+  opacity: 0;
+}
+
+#sessions-scroll scrollbar:hover,
+#sessions-scroll scrollbar.moving,
+#sessions-scroll scrollbar:active {
+  opacity: 1;
+}
+
+#sessions-scroll scrollbar slider {
+  background: #be88f4;
+  min-width: 8px;
+  min-height: 32px;
+  border-radius: 0;
+}
+
+#sessions-scroll scrollbar slider:hover,
+#sessions-scroll scrollbar slider:active {
+  background: #d5a8ff;
+}

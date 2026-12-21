@@ -1,0 +1,267 @@
+window,
+dialog,
+notebook,
+notebook header,
+notebook stack,
+menu,
+menuitem,
+list,
+list row,
+viewport {
+  background: #17110c;
+  color: #fff0c9;
+  font-family: "sans-serif", monospace;
+}
+
+#sidebar,
+#sidebar list,
+#sidebar row,
+#bar,
+#status {
+  background: #3c261c;
+}
+
+#bar {
+  border-bottom: 2px solid #eb865c;
+  padding: 7px 12px;
+}
+
+#status {
+  color: #d5ad79;
+  border-top: 1px solid #ae744a;
+  padding: 5px 10px;
+}
+
+label {
+  color: inherit;
+}
+
+.app-title {
+  color: #ffbd64;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+button,
+entry,
+combobox button {
+  color: #ffbd64;
+  background: #17110c;
+  border: 1px solid #ae744a;
+  border-radius: 0px;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 4px 10px;
+}
+
+entry {
+  color: #fff0c9;
+  caret-color: #ffbd64;
+}
+
+entry image,
+entry placeholder,
+.dim-label {
+  color: #d5ad79;
+  opacity: 1;
+}
+
+entry:focus,
+button:focus {
+  border-color: #ffbd64;
+}
+
+#sidebar row {
+  border-bottom: 1px solid #ae744a;
+  border-left: 3px solid transparent;
+}
+
+#sidebar row:hover,
+list row:hover {
+  background: #17110c;
+  border-left-color: #eb865c;
+  color: #ffbd64;
+}
+
+#sidebar row:selected,
+list row:selected,
+button:hover,
+menuitem:hover,
+#new {
+  background: #ffbd64;
+  color: #17110c;
+  border-color: #ffbd64;
+}
+
+#sidebar row:selected label,
+list row:selected label {
+  color: #17110c;
+}
+
+menuitem:hover .dim-label {
+  color: #17110c;
+}
+
+paned separator {
+  background: #ae744a;
+  min-width: 2px;
+}
+
+scrollbar slider {
+  background: #ae744a;
+}
+
+window,
+dialog,
+menu,
+menuitem,
+label,
+entry,
+button {
+  font-family: "Comic Neue", cursive;
+  font-size: 12pt;
+}
+
+#sidebar,
+#sidebar list,
+#sidebar viewport,
+#terminal-frame {
+  background: transparent;
+}
+
+#bar,
+#deck {
+  background: #e9d3a1;
+  color: #20162a;
+}
+
+#bar {
+  padding: 4px 10px;
+  border-bottom: 2px solid #37294b;
+}
+
+#sidebar label,
+#bar button,
+#sidebar button,
+#bar #new,
+.app-title {
+  font-family: "Comic Neue", cursive;
+  font-weight: 900;
+  color: #fff4db;
+  background: #990e32;
+  border-radius: 0;
+}
+
+#bar button,
+#sidebar button,
+#bar #new {
+  border: 1px solid #70112f;
+  box-shadow: 2px 2px #37294b;
+}
+
+#bar button:hover,
+#bar #new:hover,
+#sidebar button:hover {
+  background: #712042;
+}
+
+#bar button label,
+#sidebar button label {
+  background: transparent;
+}
+
+.app-title {
+  padding: 3px 8px;
+  letter-spacing: 1px;
+  font-size: 16px;
+}
+
+#sidebar entry {
+  background: #fff4d8;
+  color: #241c14;
+  caret-color: #251c14;
+  border: 2px solid #35244c;
+}
+
+#sidebar entry image,
+#sidebar entry placeholder {
+  color: #655740;
+}
+
+#sidebar row {
+  background: rgba(9, 12, 52, .95);
+  margin: 3px;
+  border: 2px solid #34f0ec;
+  border-radius: 32px;
+}
+
+#sidebar row label {
+  background: transparent;
+  color: #fff6dc;
+}
+
+#sidebar row .dim-label {
+  color: #45f7ff;
+  font-weight: normal;
+}
+
+#sidebar row:hover {
+  background: #323f86;
+}
+
+#sidebar row:selected {
+  background: #92203f;
+  border-color: #ffd84a;
+}
+
+#sidebar row:selected label {
+  color: #fff6dc;
+}
+
+#terminal-frame {
+  padding: 6px 12px;
+}
+
+#status {
+  background: #870e2a;
+  color: #fff4dc;
+  font-weight: bold;
+}
+
+#sessions-scroll,
+#sessions-scroll undershoot,
+#sessions-scroll overshoot,
+#sessions-scroll junction,
+#sessions-scroll scrollbar,
+#sessions-scroll scrollbar * {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: none;
+  padding: 0;
+  margin: 0;
+}
+
+#sessions-scroll scrollbar {
+  min-width: 10px;
+  opacity: 0;
+}
+
+#sessions-scroll scrollbar:hover,
+#sessions-scroll scrollbar.moving,
+#sessions-scroll scrollbar:active {
+  opacity: 1;
+}
+
+#sessions-scroll scrollbar slider {
+  background: #ae744a;
+  min-width: 8px;
+  min-height: 32px;
+  border-radius: 0;
+}
+
+#sessions-scroll scrollbar slider:hover,
+#sessions-scroll scrollbar slider:active {
+  background: #d5ad79;
+}

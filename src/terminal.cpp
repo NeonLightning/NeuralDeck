@@ -1,87 +1,10 @@
-#include "active_session.hpp"
 #include "gemini_session.hpp"
+#include "active_session.hpp"
 #include "linux_paste.hpp"
-#include "task_alert.hpp"
 #include "terminal_widget.hpp"
 #include "transcript_scroll.hpp"
 #include "ui.hpp"
 #include <sys/socket.h>
-namespace {
-void desktopAlert(const string &provider, alerts::Event event) {
-  auto summary = "NeuralDeck · " + provider;
-  auto params = g_variant_new("(susssasa{sv}i)", "NeuralDeck", 0u, "neuraldeck",
-                              summary.c_str(), alerts::message(event), nullptr,
-                              nullptr, -1);
-  g_bus_get(
-      G_BUS_TYPE_SESSION, nullptr,
-      [](GObject *, GAsyncResult *result, gpointer data) {
-        g_autoptr(GVariant) args = static_cast<GVariant *>(data);
-        g_autoptr(GDBusConnection) bus = g_bus_get_finish(result, nullptr);
-        if (bus)
-          g_dbus_connection_call(bus, "org.freedesktop.Notifications",
-                                 "/org/freedesktop/Notifications",
-                                 "org.freedesktop.Notifications", "Notify",
-                                 args, nullptr, G_DBUS_CALL_FLAGS_NONE, 3000,
-                                 nullptr, nullptr, nullptr);
-      },
-      g_variant_ref_sink(params));
-}
-struct TaskWatch {
-  GtkWidget *owner;
-  string provider;
-  alerts::Monitor monitor;
-  guint timer = 0;
-  ~TaskWatch() {
-    if (timer)
-      g_source_remove(timer);
-  }
-  void changed() {
-    monitor.dirty = true;
-    if (timer)
-      return;
-    timer = g_timeout_add(
-        350,
-        [](gpointer p) -> gboolean {
-          auto &self = *static_cast<TaskWatch *>(p);
-          auto &m = self.monitor;
-          auto now = g_get_monotonic_time() / 1000;
-          if (!m.dirty && m.deadline > now)
-            return G_SOURCE_CONTINUE;
-          if (!win || !config.value(alerts::preference, true) ||
-              g_object_get_data(G_OBJECT(self.owner), "exited") ||
-              g_object_get_data(G_OBJECT(self.owner), "disconnected")) {
-            m = {};
-          } else {
-            auto term = VTE_TERMINAL(self.owner);
-            glong row = 0, col = 0;
-            vte_terminal_get_cursor_position(term, &col, &row);
-            g_autofree auto text = vte_terminal_get_text_range_format(
-                term, VTE_FORMAT_TEXT, max(0L, row - 10), 0, row + 4,
-                vte_terminal_get_column_count(term), nullptr);
-            auto event = m.check(text ? text : "", now);
-            if (event != alerts::Event::None &&
-                (self.owner != termWidget ||
-                 !gtk_window_is_active(GTK_WINDOW(win))))
-              desktopAlert(self.provider, event);
-          }
-          if (m.deadline)
-            return G_SOURCE_CONTINUE;
-          self.timer = 0;
-          return G_SOURCE_REMOVE;
-        },
-        this);
-  }
-};
-void watchTask(GtkWidget *owner) {
-  auto watch = new TaskWatch{
-      owner, string(providers::name()) + (direct::ssh() ? " · SSH" : ""), {}};
-  g_object_set_data_full(G_OBJECT(owner), "task-watch", watch, [](gpointer p) {
-    delete static_cast<TaskWatch *>(p);
-  });
-  action(owner, "contents-changed", [watch] { watch->changed(); });
-}
-} // namespace
-
 namespace {
 string urlAt(GdkEventButton *ev) {
   auto e = (GdkEvent *)ev;
@@ -617,9 +540,6 @@ void openTerminal(string path, string sid, string mode) {
   g_signal_connect(termWidget, "button-release-event", G_CALLBACK(release),
                    nullptr);
   g_signal_connect(termWidget, "key-press-event", G_CALLBACK(keys), nullptr);
-  if (mode == "codex" || mode == "reattach" ||
-      (mode == "local" && !direct::shell() && !direct::signingIn && !hermes::setup))
-    watchTask(termWidget);
   auto current = termWidget;
   action(termWidget, "window-title-changed", [current, mode, sid] {
     if (mode == "local" || (current != termWidget && current != parked[providers::Cloud]))

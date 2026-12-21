@@ -42,7 +42,6 @@ enum Id {
   Description,
   UpdateCheck,
   UpdateStartup,
-  TaskAlerts,
   UpdateStatus,
   ReleasePage,
   InstallUpdate,
@@ -183,7 +182,6 @@ void layout(bool switching = false) {
       place(Description, 294, H - 279, W - 326, 32);
       place(FontPicker, 294, H - 244, 158, 34);
       place(ResetFont, 465, H - 244, 165, 34);
-      place(TaskAlerts, 640, H - 244, min(230, W-655), 34);
       place(ProjectLabel, 294, H - 200, 168, 34);
       place(Project, 466, H - 200, W - 600, 34);
       place(SaveProject, W - 124, H - 200, 92, 34);
@@ -509,7 +507,6 @@ void sessionMenu(POINT pt) {
 void renderUpdates() {
   put(Settings, updateState.result.newer ? L"Settings ↑" : L"Settings");
   put(UpdateStatus, wide(updateState.label()));
-  put(TaskAlerts, config.value(alerts::preference,true) ? L"Task alerts: On" : L"Task alerts: Off");
   put(UpdateStartup, updates::enabled(config) ? L"Check on startup: On"
                                               : L"Check on startup: Off");
   put(UpdateCheck,
@@ -981,11 +978,9 @@ void action(int id) {
       ShellExecuteW(mainWin, L"open", wide(updates::page).c_str(), nullptr,
                     nullptr, SW_SHOWNORMAL);
     break;
-  case TaskAlerts:
   case UpdateStartup: {
     auto old = config;
-    if (id == TaskAlerts) config[alerts::preference] = !config.value(alerts::preference,true);
-    else config[updates::preference] = !updates::enabled(config);
+    config[updates::preference] = !updates::enabled(config);
     try {
       save();
     } catch (const exception &e) {
@@ -1210,7 +1205,6 @@ void initialize() {
   button(ResetFont, L"Use theme font");
   button(UpdateCheck, L"Check for updates");
   button(UpdateStartup, L"");
-  button(TaskAlerts,L"");
   add(UpdateStatus, L"STATIC", L"");
   button(ReleasePage, L"View release");
   button(InstallUpdate, L"Update");
@@ -1254,7 +1248,7 @@ bool shortcut(MSG &m) {
         action(SaveProject);
       else if (mode == Mode::Picker &&
                (id == Login || id == Accounts || id == UpdateCheck ||
-                id == TaskAlerts || id == UpdateStartup || id == ReleasePage || id == InstallUpdate))
+                id == UpdateStartup || id == ReleasePage || id == InstallUpdate))
         action(id);
       else
         action(mode == Mode::SignIn ? Submit : Apply);
@@ -1468,8 +1462,6 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
     }
     case WM_TIMER:
       if (k == 1) pollSessions();
-      if (k == 2) checkTaskAlerts();
-      if (k == 3) { KillTimer(w,3); removeAlert(); }
       return 0;
     case WM_APP + 1: {
       unique_ptr<Task> f((Task *)l);
@@ -1491,7 +1483,6 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
     }
     case WM_DESTROY:
       KillTimer(w, 1);
-      KillTimer(w,2); KillTimer(w,3); removeAlert();
       sessionRefresh::pending.reset();
       PostQuitMessage(0);
       viewSession({});
@@ -1573,7 +1564,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
       connected();
     ShowWindow(mainWin, size.maximized ? SW_SHOWMAXIMIZED : show);
     UpdateWindow(mainWin);
-    SetTimer(mainWin,2,350,nullptr);
     SetTimer(mainWin, 1, sessionRefresh::interval * 1000, nullptr);
     if (mode == Mode::Shell)
       SetFocus(term);

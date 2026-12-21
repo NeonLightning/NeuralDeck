@@ -1,0 +1,9 @@
+{
+  "background": "#20120e",
+  "foreground": "#ffbb82",
+  "panel": "#3e2116",
+  "accent": "#ff8554",
+  "font": "DejaVu Sans Mono Bold 11",
+  "ui_font": "Courier Prime",
+  "ui_size": 16
+}
