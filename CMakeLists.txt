@@ -20,3 +20,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${icon_file}")
 file(READ "${icon_file}" NEURALDECK_ICON)
 configure_file(src/icon.hpp.in generated/icon.hpp @ONLY)
 target_include_directories(neuraldeck PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+set(history_file "${CMAKE_CURRENT_SOURCE_DIR}/src/codex_history.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${history_file}")
+file(READ "${history_file}" CODEX_HISTORY)
+configure_file(src/codex_history.hpp.in generated/codex_history.hpp @ONLY)

@@ -67,6 +67,14 @@ void pollSessions();
 void clearSessions();
 void viewSession(const string &id);
 void showRows();
+void highlightSession();
+inline GtkWidget *sshPasswordOption(GtkWidget *box, bool enabled) {
+  auto toggle = gtk_check_button_new_with_label("Use SSH password instead of keys");
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), enabled);
+  gtk_widget_set_tooltip_text(toggle, "Clear the password field to prompt on each connection.");
+  pack(box, toggle);
+  return toggle;
+}
 bool sshDialog(GtkWindow *parent);
 void switchProvider();
 void discardParked(providers::Id target);

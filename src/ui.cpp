@@ -5,6 +5,7 @@
 #include "protocol.hpp"
 #include "logins.hpp"
 #include "ui.hpp"
+#include "ssh_login_form.hpp"
 #include "commands.hpp"
 #include "shortcuts.hpp"
 void bindSessions();
@@ -109,20 +110,22 @@ void help() {
   gtk_widget_destroy(d);
 }
 namespace { void providerControls(); }
-static bool connectSSH(GtkWindow *parent, providers::Id target, string host, string port) {
+static bool connectSSH(GtkWindow *parent, providers::Id target, string host, string port, bool password, SSHLoginForm *form=nullptr) {
   if (direct::executable(true).empty()) throw runtime_error("OpenSSH not found.");
   auto &old = direct::links[target];
-  bool changed = !old || old->destination != host || old->service != port;
+  bool changed = !old || old->destination != host || old->service != port || old->password != password ||
+      (form && sshProfiles::secret(config,host,port)!=text(form->entry));
   if (win && changed && !confirmReplacement(parent, target)) return false;
-  auto link = changed ? make_shared<direct::Connection>(host, port) : old;
+  auto link = changed ? make_shared<direct::Connection>(host, port, password) : old;
   auto previous = config;
-  config["codex_ssh"] = {{"host",host},{"port",port}};
+  if (form) form->store(config);
   try { save(); } catch (...) { config = previous; throw; }
   old = move(link);
   if (target == providers::SSH) {
     direct::choice = target;
     direct::host = host;
     direct::port = port;
+    direct::passwordAuth = password;
   }
   if (!win) providers::current = target;
   else if (providers::current != target) {
@@ -150,18 +153,13 @@ bool sshDialog(GtkWindow *parent) {
   gtk_combo_box_set_active(GTK_COMBO_BOX(mode), index);
   pack(b, label("Open on server"));
   pack(b, mode);
-  auto host = gtk_entry_new(), port = gtk_entry_new();
-  gtk_entry_set_placeholder_text(GTK_ENTRY(host), "user@host or SSH config alias");
-  gtk_entry_set_placeholder_text(GTK_ENTRY(port), "Port (optional)");
   auto saved = config.value("codex_ssh", J::object());
   auto link = direct::connection();
-  gtk_entry_set_text(GTK_ENTRY(host), (link ? link->destination : str(saved,"host")).c_str());
-  gtk_entry_set_text(GTK_ENTRY(port), (link ? link->service : str(saved,"port")).c_str());
-  for (auto entry : {host, port}) {
-    gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
-    pack(b, entry);
-  }
-  auto note = label("OpenSSH handles authentication in the terminal.");
+  SSHLoginForm form(b,link ? link->destination : str(saved,"host"),
+                    link ? link->service : str(saved,"port"),
+                    link ? link->password : saved.value("password_auth",false));
+  auto host=form.host, port=form.port;
+  auto note = label("");
   pack(b, note);
   gtk_dialog_add_button(GTK_DIALOG(d),"Connect",GTK_RESPONSE_OK);
   gtk_dialog_set_default_response(GTK_DIALOG(d),GTK_RESPONSE_OK);
@@ -171,7 +169,8 @@ bool sshDialog(GtkWindow *parent) {
   while (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_OK) {
     try {
       auto target = targets[gtk_combo_box_get_active(GTK_COMBO_BOX(mode))];
-      if (connectSSH(GTK_WINDOW(d), target, gtk_entry_get_text(GTK_ENTRY(host)), gtk_entry_get_text(GTK_ENTRY(port)))) {
+      if (connectSSH(GTK_WINDOW(d), target, gtk_entry_get_text(GTK_ENTRY(host)), gtk_entry_get_text(GTK_ENTRY(port)),
+                     form.usesPassword(), &form)) {
         success = true;
         break;
       }
@@ -185,11 +184,14 @@ static void chooseLogin() {
   if (direct::shell() || direct::remoteAgent()) { sshDialog(GTK_WINDOW(win)); return; }
   if (direct::codex()) {
     auto previousAccount = account;
+    bool previousPassword = direct::passwordAuth;
     auto previousHost = direct::host, previousPort = direct::port, previousDir = direct::directory;
+    auto previousSecret=sshProfiles::secret(config,previousHost,previousPort);
     if (!login()) return;
     auto target = direct::choice;
     bool changed = previousAccount != account || direct::signingIn ||
-        (target == providers::SSH && (previousHost != direct::host || previousPort != direct::port)) ||
+        (target == providers::SSH && (previousHost != direct::host || previousPort != direct::port || previousPassword != direct::passwordAuth ||
+         previousSecret != sshProfiles::secret(config,direct::host,direct::port))) ||
         (target == providers::Native && previousDir != direct::directory);
     if (target != providers::current) {
       if (changed) discardParked(target);
@@ -805,7 +807,7 @@ int desktop() {
     if (!direct::ssh()) { openTerminal(project(), "", "bash"); return; }
     auto link = direct::connection();
     if (!link) { sshDialog(GTK_WINDOW(win)); return; }
-    try { connectSSH(GTK_WINDOW(win), providers::Shell, link->destination, link->service); }
+    try { connectSSH(GTK_WINDOW(win), providers::Shell, link->destination, link->service, link->password); }
     catch (const exception &e) { status(e.what()); }
   });
 

@@ -29,7 +29,7 @@ void browse(string url) {
     g_error_free(err);
   }
 }
-string selection(VteTerminal *term) {
+string liveSelection(VteTerminal *term) {
   if (!vte_terminal_get_has_selection(term))
     return {};
   g_autofree auto value = vte_terminal_get_text_selected(term, VTE_FORMAT_TEXT);
@@ -49,6 +49,9 @@ struct CodexPointer {
   // Keep Codex repaints from erasing VTE's selection. Only the local
   // bridge buffers output; the remote session continues running.
   int control = -1;
+  // SSH has no output bridge. Retain the drag result across TUI redraws
+  // until the next click, keystroke, scroll or focus change.
+  string selected;
   void hold(bool enable) {
     if (control >= 0)
       send(control, enable ? "1" : "0", 1, MSG_NOSIGNAL | MSG_DONTWAIT);
@@ -80,6 +83,7 @@ gboolean codexPointer(GtkWidget *w, GdkEvent *event, gpointer data) {
   if (p.replaying) return FALSE;
   if (event->type == GDK_BUTTON_PRESS && event->button.button == 1) {
     p.clear();
+    p.selected.clear();
     p.hold(true);
     if (!(event->button.state & gtk_accelerator_get_default_mod_mask())) {
       p.down = gdk_event_copy(event);
@@ -104,9 +108,37 @@ gboolean codexPointer(GtkWidget *w, GdkEvent *event, gpointer data) {
     p.hold(false);
   } else if (event->type == GDK_SCROLL ||
              (event->type == GDK_FOCUS_CHANGE && !event->focus_change.in)) {
+    p.selected.clear();
     p.hold(false);
   }
   return FALSE;
+}
+void bindPointer(GtkWidget *widget, int control) {
+  auto pointer = new CodexPointer;
+  pointer->control = control;
+  g_object_set_data_full(G_OBJECT(widget), "codex-pointer", pointer,
+      [](gpointer data) { delete static_cast<CodexPointer *>(data); });
+  g_signal_connect(widget, "event", G_CALLBACK(codexPointer), pointer);
+  g_signal_connect(widget, "event-after",
+      G_CALLBACK(+[](GtkWidget *w, GdkEvent *event, gpointer data) {
+        auto &p = *static_cast<CodexPointer *>(data);
+        if (p.control < 0) {
+          if (event->type == GDK_BUTTON_RELEASE && event->button.button == 1)
+            p.selected = liveSelection(VTE_TERMINAL(w));
+          else if (event->type == GDK_KEY_PRESS && !event->key.is_modifier)
+            p.selected.clear();
+        }
+        if ((event->type == GDK_KEY_PRESS && !event->key.is_modifier) ||
+            (event->type == GDK_BUTTON_RELEASE && event->button.button == 1 &&
+             !vte_terminal_get_has_selection(VTE_TERMINAL(w))))
+          static_cast<CodexPointer *>(data)->hold(false);
+      }), pointer);
+}
+string selection(VteTerminal *term) {
+  auto text = liveSelection(term);
+  auto p = static_cast<CodexPointer *>(g_object_get_data(G_OBJECT(term), "codex-pointer"));
+  if (text.empty() && p) text.swap(p->selected);
+  return text;
 }
 string pressed;
 int x, y;
@@ -450,12 +482,15 @@ void openLocal(string sid, string profile, bool setup) {
   if (!setup && !sid.empty() && termWidget && !exited(termWidget)) {
     auto pid = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(termWidget), "local-pid"));
     auto launched = static_cast<const char *>(
-        g_object_get_data(G_OBJECT(termWidget), "local-session"));
+        g_object_get_data(G_OBJECT(termWidget), "active-session-id"));
     string original = launched ? launched : "";
     bool same = direct::enabled() ? original == sid : providers::gemini() ? gemini::alreadyOpen(pid, sid, original)
         : providers::copilot() ? activeSession::copilot(pid, sid, original)
         : activeSession::hermes(hermes::profileHome(hermes::activeProfile()), pid, sid, original);
     if (same) {
+      g_object_set_data_full(G_OBJECT(termWidget), "active-session-id",
+                             g_strdup(sid.c_str()), g_free);
+      highlightSession();
       gtk_widget_grab_focus(termWidget);
       return;
     }
@@ -492,6 +527,15 @@ void openTerminal(string path, string sid, string mode) {
   if (termWidget)
     destroyTerminalWidget(termWidget);
   termWidget = vte_terminal_new();
+  if (!sid.empty())
+    g_object_set_data_full(G_OBJECT(termWidget), "active-session-id",
+                           g_strdup(sid.c_str()), g_free);
+  highlightSession();
+  g_signal_connect(termWidget, "focus-in-event",
+      G_CALLBACK(+[](GtkWidget *w, GdkEventFocus *, gpointer) -> gboolean {
+        if (w == termWidget) highlightSession();
+        return FALSE;
+      }), nullptr);
   g_object_set_data_full(G_OBJECT(termWidget),"session-path",g_strdup(path.c_str()),g_free);
   g_signal_connect(termWidget, "notify::current-directory-uri", G_CALLBACK(+[](GtkWidget *w, GParamSpec *, gpointer) { if(w == termWidget) resetFiles(); }), nullptr);
   terminal = VTE_TERMINAL(termWidget);
@@ -590,6 +634,7 @@ void openTerminal(string path, string sid, string mode) {
                    G_CALLBACK(+[](GtkWidget *w, int, gpointer) {
                      g_object_set_data(G_OBJECT(w), "exited", GINT_TO_POINTER(1));
                      if (w == termWidget) {
+                       highlightSession();
                        viewSession({});
                        connected = false;
                        setActivity("EXITED");
@@ -603,9 +648,7 @@ void openTerminal(string path, string sid, string mode) {
   if (mode == "local") {
     if (direct::ssh()) status(string(providers::name()) + " · SSH · " + direct::destination());
     setActivity(direct::enabled()?direct::activity():providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
-    if (!sid.empty())
-      g_object_set_data_full(G_OBJECT(termWidget), "local-session",
-                             g_strdup(sid.c_str()), g_free);
+    if (direct::ssh()) bindPointer(termWidget, -1);
     hermes::spawn(terminal, sid);
     resetFiles();
     return;
@@ -619,20 +662,7 @@ void openTerminal(string path, string sid, string mode) {
   int channel[2] = {-1, -1}, target = 3;
   bool controlled = mode != "bash" &&
       socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, channel) == 0;
-  if (controlled) {
-    auto pointer = new CodexPointer;
-    pointer->control = channel[0];
-    g_object_set_data_full(G_OBJECT(termWidget), "codex-pointer", pointer,
-        [](gpointer data) { delete static_cast<CodexPointer *>(data); });
-    g_signal_connect(termWidget, "event", G_CALLBACK(codexPointer), pointer);
-    g_signal_connect(termWidget, "event-after",
-        G_CALLBACK(+[](GtkWidget *w, GdkEvent *event, gpointer data) {
-          if ((event->type == GDK_KEY_PRESS && !event->key.is_modifier) ||
-              (event->type == GDK_BUTTON_RELEASE && event->button.button == 1 &&
-               !vte_terminal_get_has_selection(VTE_TERMINAL(w))))
-            static_cast<CodexPointer *>(data)->hold(false);
-        }), pointer);
-  }
+  if (controlled) bindPointer(termWidget, channel[0]);
   // VTE takes ownership of the child socket.
   const char *env[] = {"NEURALDECK_SELECTION_FD=3", nullptr};
   vte_terminal_spawn_with_fds_async(

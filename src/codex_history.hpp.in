@@ -1,0 +1,4 @@
+#pragma once
+// Executed only on the SSH host. Linux clients need no Python installation.
+inline constexpr char codexHistoryScript[] = R"history(@CODEX_HISTORY@
+)history";

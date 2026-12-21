@@ -67,6 +67,7 @@ inline bool validId(const string &id) {
 }
 inline vector<Json> parseIndex(istream &input, bool remote) {
   map<string, Json> latest;
+  vector<string> order;
   string line;
   while (getline(input, line)) {
     auto j = Json::parse(line, nullptr, false);
@@ -79,6 +80,7 @@ inline vector<Json> parseIndex(istream &input, bool remote) {
         j["thread_name"].is_string() ? j["thread_name"].get<string>() : "";
     string stamp =
         j["updated_at"].is_string() ? j["updated_at"].get<string>() : "";
+    if (!latest.count(id)) order.push_back(id);
     latest[id] = {
         {"sessionId", id},
         {"sessionTitle", name.empty() ? id : name},
@@ -87,8 +89,9 @@ inline vector<Json> parseIndex(istream &input, bool remote) {
         {"lastActivity", stamp}};
   }
   vector<Json> rows;
-  for (auto &[id, row] : latest)
-    rows.push_back(move(row));
+  // Preserve server order for equal activity timestamps.
+  for (const auto &id : order)
+    rows.push_back(move(latest.at(id)));
   stable_sort(rows.begin(), rows.end(), [](auto &a, auto &b) {
     return a.at("lastActivity") > b.at("lastActivity");
   });

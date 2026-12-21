@@ -18,7 +18,32 @@ void openId(string sid) {
   get(base + escape(sid),
       [sid, request](J d) { if (request == openRequest && !providers::local()) openTerminal(d.at("project").at("path"), sid); });
 }
-void command(J row, string op) {
+void renameSSH(shared_ptr<direct::Connection> link, string id, string name) {
+  if (!link || !direct::validId(id)) return;
+  status("Renaming SSH session…");
+  thread([link, id, name] {
+    bool ok = false;
+    try {
+      ok = direct::requestSSH(link, direct::codexHistoryCommand(id), 8, name)
+               .ends_with("renamed\n");
+    } catch (const exception &) {
+      // The connection may have been closed while the dialog was open.
+    }
+    auto done = new Action([link, ok] {
+      if (providers::current != providers::SSH || direct::connection() != link)
+        return;
+      refresh();
+      status(ok ? "SSH session renamed" :
+             "Could not rename session. Check remote Python 3 and write access.");
+    });
+    g_idle_add([](gpointer p) -> gboolean {
+      unique_ptr<Action> callback(static_cast<Action *>(p));
+      (*callback)();
+      return G_SOURCE_REMOVE;
+    }, done);
+  }).detach();
+}
+void command(J row, string op, shared_ptr<direct::Connection> ssh = {}) {
   auto sid = str(row, "sessionId"), path = base + escape(sid);
   auto reload = [](J) { refresh(); };
   if (op == "copy")
@@ -43,6 +68,7 @@ void command(J row, string op) {
   auto entry = gtk_entry_new();
   if (op == "Rename") {
     gtk_entry_set_text(GTK_ENTRY(entry), titleOf(row).c_str());
+    if (ssh) gtk_entry_set_max_length(GTK_ENTRY(entry), 120);
     gtk_entry_set_width_chars(GTK_ENTRY(entry), 38);
     pack(area, entry);
     gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
@@ -67,8 +93,9 @@ void command(J row, string op) {
   if (!ok)
     return;
   if (op == "Rename") {
-    if (name.find_first_not_of(" \n\t") != string::npos)
-      api("PUT", path, {{"summary", name}}, reload);
+    if (name.find_first_not_of(" \n\t") == string::npos || name == titleOf(row)) return;
+    if (ssh) return renameSSH(ssh, sid, name);
+    api("PUT", path, {{"summary", name}}, reload);
   } else
     api("DELETE", path + (op == "Delete" ? "?force=true" : "?force=false"),
         nullptr, reload);
@@ -143,6 +170,11 @@ void sessionMenu(GtkListBoxRow *row, GdkEvent *event) {
   if (providers::local()) {
     auto id = str(r, "sessionId");
     menuEntry(m, string("Resume in ")+providers::name(), [id] { openLocal(id); });
+    if (providers::current == providers::SSH && direct::connection())
+      menuEntry(m, "Rename session", [r, link = direct::connection()] {
+        if (providers::current == providers::SSH && direct::connection() == link)
+          command(r, "Rename", link);
+      });
     menuEntry(m, string("Copy ")+providers::name()+" session ID", [id] { copyText(id); });
     popup(m, event, GTK_WIDGET(row));
     return;
@@ -199,11 +231,36 @@ void viewSession(const string &id) {
     break;
   }
 }
+static string displayedSession() {
+  if (!termWidget || g_object_get_data(G_OBJECT(termWidget), "exited"))
+    return {};
+  auto id = static_cast<const char *>(
+      g_object_get_data(G_OBJECT(termWidget), "active-session-id"));
+  return id ? id : "";
+}
+
+void highlightSession() {
+  if (!listing) return;
+  auto list = GTK_LIST_BOX(listing);
+  auto id = displayedSession();
+  GtkListBoxRow *match = nullptr;
+  if (!id.empty()) {
+    for (int i = 0; auto row = gtk_list_box_get_row_at_index(list, i++);) {
+      if (str(item(row), "sessionId") == id) {
+        match = row;
+        break;
+      }
+    }
+  }
+  gtk_list_box_select_row(list, match);
+}
+
 void showRows() {
   auto list = GTK_LIST_BOX(listing);
   auto selected = gtk_list_box_get_selected_row(list);
-  auto selectedId = selected ? str(item(selected), "sessionId") : string{};
   bool focused = selected && gtk_widget_has_focus(GTK_WIDGET(selected));
+  // Keyboard navigation can temporarily move away from the running thread.
+  auto selectedId = focused ? str(item(selected), "sessionId") : displayedSession();
   auto adjustment = gtk_list_box_get_adjustment(list);
   double scroll = adjustment ? gtk_adjustment_get_value(adjustment) : 0;
   GtkListBoxRow *restore = nullptr;
@@ -273,8 +330,10 @@ void bindSessions() {
                    .find(lower(text(searchBox))) != string::npos;
       },
       nullptr, nullptr);
-  action(searchBox, "search-changed",
-         [] { gtk_list_box_invalidate_filter(GTK_LIST_BOX(listing)); });
+  action(searchBox, "search-changed", [] {
+    gtk_list_box_invalidate_filter(GTK_LIST_BOX(listing));
+    highlightSession();
+  });
   g_signal_connect(listing, "row-activated",
                    G_CALLBACK(+[](GtkListBox *, GtkListBoxRow *r, gpointer) {
                      auto id = str(item(r), "sessionId");

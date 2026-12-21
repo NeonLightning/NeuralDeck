@@ -1,5 +1,6 @@
 #include "icon.hpp"
 #include "ui.hpp"
+#include "ssh_login_form.hpp"
 #include "client.hpp"
 #include "hermes.hpp"
 #include "logins.hpp"
@@ -125,16 +126,8 @@ bool login(bool allowLocal) {
   if (direct::executable(false).empty())
     pack(local, label("Install codex on PATH or in ~/.local/bin."));
   auto remote = section("ssh");
-  pack(remote, label("OpenSSH destination"));
-  auto host = gtk_entry_new(), port = gtk_entry_new();
-  gtk_entry_set_placeholder_text(GTK_ENTRY(host), "user@host or SSH config alias");
-  gtk_entry_set_placeholder_text(GTK_ENTRY(port), "Use SSH config or port 22");
-  gtk_entry_set_text(GTK_ENTRY(host), direct::host.c_str());
-  gtk_entry_set_text(GTK_ENTRY(port), direct::port.c_str());
-  pack(remote, host);
-  pack(remote, label("Port (optional)"));
-  pack(remote, port);
-  pack(remote, label("SSH prompts appear in the terminal."));
+  SSHLoginForm sshForm(remote,direct::host,direct::port,direct::passwordAuth);
+  auto host=sshForm.host, port=sshForm.port, sshPassword=sshForm.password;
   pack(remote, label("Install Codex CLI on the remote host."));
   for (auto entry : {folder, host, port})
     gtk_entry_set_activates_default(GTK_ENTRY(entry), true);
@@ -216,7 +209,11 @@ bool login(bool allowLocal) {
   while (true) {
     response = gtk_dialog_run(GTK_DIALOG(d));
     if (response == openSSH) {
-      if (!sshDialog(GTK_WINDOW(d))) continue;
+      if (!sshDialog(GTK_WINDOW(d))) {
+        auto last = config.value("codex_ssh", J::object());
+        sshForm.reload(str(last,"host"),str(last,"port"),last.value("password_auth",false));
+        continue;
+      }
       ok = true;
       break;
     }
@@ -228,6 +225,7 @@ bool login(bool allowLocal) {
     int selected = gtk_combo_box_get_active(GTK_COMBO_BOX(mode));
     if (selected && (response == GTK_RESPONSE_OK || response == directLogin)) {
       bool ssh = selected == 2;
+      bool password = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(sshPassword));
       try {
         if (direct::executable(ssh).empty())
           throw runtime_error(ssh ? "OpenSSH was not found." : "Install Codex CLI and reopen NeuralDeck.");
@@ -235,7 +233,7 @@ bool login(bool allowLocal) {
         if (ssh) {
           if (!direct::validHost(text(host)) || !direct::validPort(text(port)))
             throw runtime_error("Enter an SSH alias or user@host and an optional port from 1 to 65535.");
-          next["codex_ssh"] = {{"host", text(host)}, {"port", text(port)}};
+          sshForm.store(next);
         } else {
           auto path = text(folder);
           if (!path.empty() && (!fs::path(path).is_absolute() || !fs::is_directory(path)))
@@ -243,7 +241,8 @@ bool login(bool allowLocal) {
           next["codex_directory"] = path;
         }
         bool replace = response == directLogin || (ssh ?
-            direct::host != text(host) || direct::port != text(port) :
+            direct::host != text(host) || direct::port != text(port) || direct::passwordAuth != password ||
+            sshProfiles::secret(config,text(host),text(port)) != text(sshForm.entry) :
             direct::directory != text(folder));
         if (win && replace && !confirmReplacement(GTK_WINDOW(d), ssh ? providers::SSH : providers::Native))
           continue;
@@ -252,6 +251,7 @@ bool login(bool allowLocal) {
         if (ssh) {
           direct::host = text(host);
           direct::port = text(port);
+          direct::passwordAuth = password;
         } else direct::directory = text(folder);
         direct::choice = ssh ? providers::SSH : providers::Native;
         direct::signingIn = response == directLogin;
@@ -453,6 +453,7 @@ int main(int argc, char **argv) {
     if (config.contains("codex_ssh")) {
       direct::host = str(config["codex_ssh"], "host");
       direct::port = str(config["codex_ssh"], "port");
+      direct::passwordAuth = config["codex_ssh"].value("password_auth", false);
     }
     bool signin =
         str(config, "auth_token").empty() || str(config, "url").empty();
@@ -465,11 +466,14 @@ int main(int argc, char **argv) {
           if (++i >= argc || !direct::validHost(argv[i])) throw runtime_error("Expected an SSH destination");
           direct::host = argv[i];
           direct::port.clear();
+          direct::passwordAuth = false;
         }
         providers::current = direct::choice = ssh ? providers::SSH : providers::Native;
       } else if (arg == "--port" && i+1 < argc && direct::ssh()) {
         direct::port = argv[++i];
         if (!direct::validPort(direct::port)) throw runtime_error("Invalid SSH port");
+      } else if (arg == "--ssh-password" && direct::ssh()) {
+        direct::passwordAuth = true;
       } else if (arg == "--ssh-app" && direct::ssh() && i+1 < argc) {
         string app = argv[++i];
         if (app == "shell") providers::current = providers::Shell;
@@ -496,7 +500,7 @@ int main(int argc, char **argv) {
         else config["project"] = argv[++i];
       }
       else {
-        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --copilot | --gemini] [--project PATH]"
+        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-password] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }

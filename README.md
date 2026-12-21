@@ -49,6 +49,10 @@ Sign in on first launch. The AppImage stores settings separately from the extrac
 
 Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex**, **Hermes**, **GitHub Copilot** or **Gemini (Antigravity)**, enter a host or SSH alias and choose **Connect**. The login shell works without an AI agent. Each remote agent needs its own CLI and account on the server. NeuralDeck checks the remote PATH and `~/.local/bin`.
 
+Choose **New SSH login** and enter a destination and optional port. **Connect** remembers the login. To save a password, select **Use SSH password instead of keys** and type it into the masked field. Select an entry under **Saved SSH logins** to reuse it with any remote agent or shell. **Forget** removes the selected login from storage without disconnecting an open terminal.
+
+Passwords match the exact destination and port. Use explicit usernames for different accounts on the same server. Editing the destination or port clears the password field. Clearing the field and connecting removes the stored password and restores terminal prompts, including keyboard-interactive authentication. Saved passwords require standard SSH password authentication. OpenSSH still checks host keys. From the command line, add **--ssh-password** after **--ssh HOST** to use the matching saved password or prompt.
+
 **Shell** opens the server’s login shell alongside the active SSH agent. Use **F8** to cycle through open SSH terminals and local providers. Each SSH terminal authenticates through OpenSSH. The remote Hermes and Copilot session lists use Python 3 and SQLite on the server to read the active profile’s history.
 
 ```sh
@@ -64,7 +68,11 @@ Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex
 - **SSH** (Linux) runs Codex CLI on a remote Unix host. Enter an OpenSSH alias or `user@host` and optionally a port. You can also run `./neuraldeck --ssh user@host --port 2222`. The remote shell needs `codex` on PATH or in `~/.local/bin`. OpenSSH handles host checks and authentication in the terminal. Image paste is unavailable over SSH.
 - **CloudCLI** uses a server running CloudCLI with Codex installed and signed in. Enter the server URL, username and password. Use HTTPS for remote connections. This mode also offers **Bash**.
 
-Local and SSH use the Codex CLI account on the selected machine. Complete sign-in there and choose **New Codex** if the login command exits. The sidebar reads up to 1,000 entries from the Codex session index. Use `/resume` inside Codex for conversations missing from the index.
+Local and SSH use the Codex CLI account on the selected machine. Complete sign-in there and choose **New Codex** if the login command exits. The sidebar shows up to 1,000 sessions. Use `/resume` inside Codex for conversations missing from the list.
+
+On SSH hosts with Python 3.8+ and SQLite, NeuralDeck uses Codex thread activity to show recent conversations first. If the same remote user runs CloudCLI with its default database, NeuralDeck reads CloudCLI’s saved names and activity times, skips archived and superseded versions, and resumes the current Codex thread. The sidebar highlights sessions opened from the list by ID. Distinct conversations with the same name show a short ID alongside their local time.
+
+Right-click a **Codex SSH** session and choose **Rename session** to save the name in the remote Codex index, the thread name field where supported, and the matching CloudCLI session. On hosts without Python, SSH can still read the Codex name index, but renaming requires Python 3.8+ with SQLite and write access to the metadata.
 
 New Codex and Bash sessions start in the CloudCLI server’s working directory by default. To choose a different folder, enter an absolute path on the server such as `/srv/projects/example` under **Settings → Starting directory** and select **Save**. Clear the field and save to restore the server default. Existing sessions keep their own directories.
 
@@ -168,7 +176,7 @@ Click **?** beside **NEURALDECK** for the full shortcut list.
 | Ctrl + V, Ctrl + Shift + V or Shift + Insert | Paste text or an image |
 | Ctrl + C | Copy selected text, or interrupt when nothing is selected |
 
-Drag across terminal text and press **Ctrl+C**, **Ctrl+Shift+C**, **Ctrl+Insert**, or right-click **Copy**. In Linux Codex sessions, dragging selects text locally and single clicks still go to Codex. Screen updates wait while you select and resume when you copy, type, scroll or click away. They resume automatically after 30 seconds or 4 MiB of queued output. Hold **Shift** while dragging in other terminals if an application captures the mouse.
+Drag across terminal text and press **Ctrl+C**, **Ctrl+Shift+C**, **Ctrl+Insert**, or right-click **Copy**. In SSH terminals and Linux CloudCLI Codex sessions, dragging selects text locally and single clicks still go to the remote program. SSH retains the selection for copying across screen redraws. In CloudCLI Codex sessions, screen updates wait while you select and resume when you copy, type, scroll or click away. They resume automatically after 30 seconds or 4 MiB of queued output. Hold **Shift** while dragging in other terminals if an application captures the mouse.
 
 ### Paste a screenshot
 
@@ -180,7 +188,7 @@ Hermes and Copilot use their own local image paste commands. The full Linux arch
 
 Open **Settings → Sign out** to disconnect this client and remove its saved login and project path. Theme, font, sidebar and update preferences are kept. An open Hermes terminal stays available after CloudCLI sign-out.
 
-The client saves a token after sign-in and discards the password. Linux uses libsodium with a per-user key in `~/.local/share/neuraldeck/credentials.key`. Windows uses DPAPI for the current user. The project path and display preferences remain readable.
+CloudCLI sign-in saves a token and discards the CloudCLI password. SSH destinations and optional SSH passwords are encrypted in the configuration. Anyone who can read both the configuration and the local key can recover those credentials. Linux uses libsodium with a per-user key in `~/.local/share/neuraldeck/credentials.key`. Windows uses DPAPI for the current user. The project path and display preferences remain readable.
 
 Keep your configuration and key private. Share the original release archive only.
 
