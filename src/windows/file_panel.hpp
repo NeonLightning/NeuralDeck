@@ -14,7 +14,7 @@ Entry selected() {
 void controls() {
   bool has = !selected().name.empty();
   auto &loc = contents.location;
-  for (int id = FileUp; id <= FileRows; ++id)
+  for (int id = FileUp; id < FileRows; ++id)
     EnableWindow(ctl(id), !busy);
   EnableWindow(ctl(FileUp), !busy && parent(loc) != loc.path);
   for (int id : {FileCreate, FolderCreate})
@@ -37,6 +37,9 @@ void describe() {
 void loadDir(Location loc, Op op = Op::List, Entry entry = {},
              string name = {}) {
   unsigned gen = ++generation, login = account;
+  auto selection = restoreSelection(
+      contents.location, loc, selected().name,
+      int(SendMessageW(ctl(FileRows), LB_GETCURSEL, 0, 0)), op, name);
   busy = true;
   controls();
   put(FileText, L"Loading…");
@@ -54,7 +57,7 @@ void loadDir(Location loc, Op op = Op::List, Entry entry = {},
     } catch (const exception &e) {
       error = e.what();
     }
-    post([gen, login, op, error, result = move(result)]() mutable {
+    post([gen, login, op, selection, error, result = move(result)]() mutable {
       if (gen != generation || login != account)
         return;
       busy = false;
@@ -77,6 +80,8 @@ void loadDir(Location loc, Op op = Op::List, Entry entry = {},
         auto title = wide(e.name) + (e.directory ? L"/" : L"");
         SendMessageW(rows, LB_ADDSTRING, 0, (LPARAM)title.c_str());
       }
+      if (!contents.entries.empty())
+        SendMessageW(rows, LB_SETCURSEL, selection.row(contents.entries), 0);
       SendMessageW(rows, WM_SETREDRAW, TRUE, 0);
       InvalidateRect(rows, nullptr, TRUE);
       describe();
@@ -102,6 +107,7 @@ void command(int id) {
     put(FileTab, filesVisible ? L"Files  ▼" : L"Files  ▲");
     showMode(Mode::Shell, 999);
     resetFiles();
+    SetFocus(filesVisible ? ctl(FileRows) : term);
     return;
   }
   if (busy)

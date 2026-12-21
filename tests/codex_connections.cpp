@@ -44,6 +44,17 @@ int main() {
       }
     }
   }
+  providers::current = providers::RemoteGemini;
+  assert(ssh() && remoteAgent() && providers::gemini());
+  assert(string(providers::key()) == "gemini-ssh");
+  assert(
+      agentCommand(providers::current, id).find("agy --conversation " + id) !=
+      string::npos);
+  try {
+    agentCommand(providers::current, "invalid");
+    assert(false);
+  } catch (const invalid_argument &) {
+  }
   providers::current = providers::Shell;
   assert(ssh() && shell() && !remoteAgent() && !codex());
   providers::current = providers::SSH;

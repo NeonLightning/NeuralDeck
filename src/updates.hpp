@@ -8,7 +8,7 @@
 
 namespace updates {
 // Keep this in sync with the release tag and Windows manifest.
-inline constexpr char version[] = "1.9.0";
+inline constexpr char version[] = "1.10.0";
 inline constexpr char api[] =
     "https://api.github.com/repos/NeonLightning/NeuralDeck/releases/latest";
 inline constexpr char page[] =

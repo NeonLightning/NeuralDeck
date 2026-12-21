@@ -42,6 +42,80 @@ struct Parked {
   int anchor = -1, endSel = -1, offset = 0;
   bool cursor = true, paged = false, alternate = false;
 } screens[providers::Count];
+struct WindowsTask {
+  bool enabled = false;
+  alerts::Monitor monitor;
+} taskWatch[providers::Count];
+
+void removeAlert() {
+  NOTIFYICONDATAW icon{sizeof(icon)};
+  icon.hWnd = mainWin;
+  icon.uID = 1;
+  Shell_NotifyIconW(NIM_DELETE, &icon);
+}
+void taskAlert(providers::Id id, alerts::Event e) {
+  NOTIFYICONDATAW icon{sizeof(icon)};
+  icon.hWnd = mainWin;
+  icon.uID = 1;
+  icon.uFlags = NIF_ICON | NIF_INFO | NIF_TIP;
+  icon.hIcon = (HICON)SendMessageW(mainWin, WM_GETICON, ICON_SMALL, 0);
+  if (!icon.hIcon)
+    icon.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  wcscpy_s(icon.szTip, L"NeuralDeck");
+  auto name = id == providers::Cloud     ? L"Codex"
+              : id == providers::Copilot ? L"Copilot"
+                                         : L"Hermes";
+  wcscpy_s(icon.szInfoTitle, (wstring(L"NeuralDeck · ") + name).c_str());
+  wcscpy_s(icon.szInfo, wide(alerts::message(e)).c_str());
+  icon.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+  if (!Shell_NotifyIconW(NIM_MODIFY, &icon))
+    Shell_NotifyIconW(NIM_ADD, &icon);
+  SetTimer(mainWin, 3, 20000, nullptr);
+}
+void checkTaskAlerts() {
+  for (auto id : {providers::Cloud, providers::Hermes, providers::Copilot}) {
+    auto &watch = taskWatch[id];
+    auto &m = watch.monitor;
+    auto now = static_cast<int64_t>(GetTickCount64());
+    if (!watch.enabled || (!m.dirty && (!m.deadline || now < m.deadline)))
+      continue;
+    auto v = id == providers::current ? vt : screens[id].vt;
+    auto s = id == providers::current ? screen : screens[id].screen;
+    if (!v || !s || !config.value(alerts::preference, true)) {
+      m = {};
+      continue;
+    }
+    int h, w;
+    vterm_get_size(v, &h, &w);
+    VTermPos pos;
+    vterm_state_get_cursorpos(vterm_obtain_state(v), &pos);
+    string text;
+    for (int y = max(0, pos.row - 10); y < min(h, pos.row + 5); ++y) {
+      for (int x = 0; x < w; ++x) {
+        Cell c{};
+        if (vterm_screen_get_cell(s, {y, x}, &c) && c.chars[0] &&
+            c.chars[0] <= 0x10ffff) {
+          auto code = c.chars[0];
+          if (code < 128)
+            text += char(code);
+          else if (code == 0x203a || code == 0x276f || code == 0x279c)
+            text += "›";
+          else if (code == 0x2026)
+            text += "…";
+          else
+            text += " ";
+        } else
+          text += " ";
+      }
+      text += "\n";
+    }
+    auto e = m.check(move(text), now);
+    if (e != alerts::Event::None &&
+        (id != providers::current || GetForegroundWindow() != mainWin))
+      taskAlert(id, e);
+  }
+}
+
 void exchangeScreens(providers::Id provider) {
   sampleDirty = true;
   auto &parked = screens[provider];
@@ -270,6 +344,7 @@ void openLocal(string id = "", bool setup = false) {
     hermes::running().reset();
   }
   localSetup[providers::current] = setup;
+  taskWatch[providers::current] = {!setup,{}};
   resetScreen(providers::copilot() && !setup);
   status(providers::copilot() ? "LOCAL COPILOT"
                               : "LOCAL HERMES · " + hermes::profile);
@@ -296,6 +371,7 @@ void openShell(bool bash = false, string sid = "", string path = "") {
   cloudId.clear();
   cloudPath=path;
   resetFiles();
+  taskWatch[providers::Cloud] = {!bash,{}};
   resetScreen(!bash);
   cloudStatus("CONNECTING");
   SetFocus(term);
@@ -309,6 +385,7 @@ void output(string data) {
     return;
   vterm_input_write(vt, data.data(), data.size());
   vterm_screen_flush_damage(screen);
+  taskWatch[background==providers::Count ? providers::current : background].monitor.dirty=true;
   if (background != providers::Count || providers::local())
     return;
   if (data.find("› ") != string::npos)

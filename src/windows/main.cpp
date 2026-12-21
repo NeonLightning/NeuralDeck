@@ -42,6 +42,7 @@ enum Id {
   Description,
   UpdateCheck,
   UpdateStartup,
+  TaskAlerts,
   UpdateStatus,
   ReleasePage,
   InstallUpdate,
@@ -182,6 +183,7 @@ void layout(bool switching = false) {
       place(Description, 294, H - 279, W - 326, 32);
       place(FontPicker, 294, H - 244, 158, 34);
       place(ResetFont, 465, H - 244, 165, 34);
+      place(TaskAlerts, 640, H - 244, min(230, W-655), 34);
       place(ProjectLabel, 294, H - 200, 168, 34);
       place(Project, 466, H - 200, W - 600, 34);
       place(SaveProject, W - 124, H - 200, 92, 34);
@@ -236,10 +238,12 @@ void layout(bool switching = false) {
     if(filesVisible){
       int y=H-26-fileHeight(),width=W-x;
       place(FilePath,x+4,y,width-8,22);
-      int pos=x;
+      int pos=x, step=min(105,(width-24)/8);
       for(int i=FileUp;i<=FileDelete;++i){
-        int next=x+width*(i-FileUp+1)/8;
-        place(i,pos,y+23,next-pos-2,26);pos=next;
+        if(i==FileCreate || i==FileRename) pos+=8;
+        if(i==FileDelete) pos=W-step;
+        place(i,pos,y+23,step-2,26);
+        pos+=step;
       }
       place(FileRows,x,y+52,width*2/5,fileHeight()-54);
       place(FileText,x+width*2/5+5,y+52,width-width*2/5-6,fileHeight()-54);
@@ -505,6 +509,7 @@ void sessionMenu(POINT pt) {
 void renderUpdates() {
   put(Settings, updateState.result.newer ? L"Settings ↑" : L"Settings");
   put(UpdateStatus, wide(updateState.label()));
+  put(TaskAlerts, config.value(alerts::preference,true) ? L"Task alerts: On" : L"Task alerts: Off");
   put(UpdateStartup, updates::enabled(config) ? L"Check on startup: On"
                                               : L"Check on startup: Off");
   put(UpdateCheck,
@@ -928,6 +933,7 @@ void action(int id) {
   case Hotkeys: {
     wstring help = L"F8\t\tCycle terminals\r\n";
     for (auto [key, desc] : cloudcli::shortcuts) {
+      if (string_view(key) == "F8") continue;
       help += wide(key) + (strlen(key) > 7 ? L"\t" : L"\t\t") + wide(desc) +
               L"\r\n";
     }
@@ -975,9 +981,11 @@ void action(int id) {
       ShellExecuteW(mainWin, L"open", wide(updates::page).c_str(), nullptr,
                     nullptr, SW_SHOWNORMAL);
     break;
+  case TaskAlerts:
   case UpdateStartup: {
     auto old = config;
-    config[updates::preference] = !updates::enabled(config);
+    if (id == TaskAlerts) config[alerts::preference] = !config.value(alerts::preference,true);
+    else config[updates::preference] = !updates::enabled(config);
     try {
       save();
     } catch (const exception &e) {
@@ -1202,6 +1210,7 @@ void initialize() {
   button(ResetFont, L"Use theme font");
   button(UpdateCheck, L"Check for updates");
   button(UpdateStartup, L"");
+  button(TaskAlerts,L"");
   add(UpdateStatus, L"STATIC", L"");
   button(ReleasePage, L"View release");
   button(InstallUpdate, L"Update");
@@ -1245,7 +1254,7 @@ bool shortcut(MSG &m) {
         action(SaveProject);
       else if (mode == Mode::Picker &&
                (id == Login || id == Accounts || id == UpdateCheck ||
-                id == UpdateStartup || id == ReleasePage || id == InstallUpdate))
+                id == TaskAlerts || id == UpdateStartup || id == ReleasePage || id == InstallUpdate))
         action(id);
       else
         action(mode == Mode::SignIn ? Submit : Apply);
@@ -1268,8 +1277,18 @@ bool shortcut(MSG &m) {
       status("Select text first");
     return true;
   }
-  if(GetFocus()==ctl(FileRows) && k==VK_RETURN){filePanel::openItem();return true;}
-  if(GetFocus()==ctl(FileRows) && k==VK_DELETE){action(FileDelete);return true;}
+  if(k==VK_F9){action(FileTab);return true;}
+  if(GetFocus()==ctl(FileRows)){
+    switch(k){
+    case VK_RIGHT: case VK_RETURN: filePanel::openItem();return true;
+    case VK_DELETE: action(FileDelete);return true;
+    case VK_LEFT: case VK_BACK: if(IsWindowEnabled(ctl(FileUp)))action(FileUp);return true;
+    case VK_F2: if(IsWindowEnabled(ctl(FileRename)))action(FileRename);return true;
+    case VK_F5: action(FileReload);return true;
+    case VK_ESCAPE: SetFocus(term);return true;
+    case 'C': if(GetKeyState(VK_CONTROL)<0){action(FileCopy);return true;} break;
+    }
+  }
   switch (k) {
   case VK_F8: {
     auto next = providers::next(hasHermes, hasCopilot);
@@ -1449,6 +1468,8 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
     }
     case WM_TIMER:
       if (k == 1) pollSessions();
+      if (k == 2) checkTaskAlerts();
+      if (k == 3) { KillTimer(w,3); removeAlert(); }
       return 0;
     case WM_APP + 1: {
       unique_ptr<Task> f((Task *)l);
@@ -1470,6 +1491,7 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
     }
     case WM_DESTROY:
       KillTimer(w, 1);
+      KillTimer(w,2); KillTimer(w,3); removeAlert();
       sessionRefresh::pending.reset();
       PostQuitMessage(0);
       viewSession({});
@@ -1551,6 +1573,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
       connected();
     ShowWindow(mainWin, size.maximized ? SW_SHOWMAXIMIZED : show);
     UpdateWindow(mainWin);
+    SetTimer(mainWin,2,350,nullptr);
     SetTimer(mainWin, 1, sessionRefresh::interval * 1000, nullptr);
     if (mode == Mode::Shell)
       SetFocus(term);

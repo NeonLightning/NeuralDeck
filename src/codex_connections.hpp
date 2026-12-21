@@ -14,16 +14,17 @@ inline string host, port, directory;
 inline bool signingIn = false;
 inline bool ssh(providers::Id id = providers::current) {
   return id == providers::SSH || id == providers::Shell ||
-         id == providers::RemoteHermes || id == providers::RemoteCopilot;
+         id == providers::RemoteHermes || id == providers::RemoteCopilot || id == providers::RemoteGemini;
 }
 inline bool shell() { return providers::current == providers::Shell; }
 inline bool remoteAgent() {
   return providers::current == providers::RemoteHermes ||
-         providers::current == providers::RemoteCopilot;
+         providers::current == providers::RemoteCopilot || providers::current == providers::RemoteGemini;
 }
 inline const char *activity() {
   if (shell())
     return "SSH SHELL";
+  if (providers::current == providers::RemoteGemini) return "GEMINI SSH";
   if (remoteAgent())
     return providers::copilot() ? "COPILOT SSH" : "HERMES SSH";
   return ssh() ? "CODEX SSH" : "CODEX LOCAL";
@@ -101,6 +102,11 @@ inline bool validAgentId(const string &id) {
                               "WXYZ0123456789_-") == string::npos;
 }
 inline string agentCommand(providers::Id target, const string &id) {
+  if (target == providers::RemoteGemini) {
+    if (!id.empty() && !validId(id)) throw invalid_argument("Invalid Gemini conversation ID");
+    return "sh -c 'export PATH=\"$HOME/.local/bin:$PATH\"; exec agy" +
+           (id.empty() ? "" : " --conversation " + id) + "'";
+  }
   if (target != providers::RemoteHermes && target != providers::RemoteCopilot)
     throw invalid_argument("Invalid SSH agent");
   if (!id.empty() && !validAgentId(id))

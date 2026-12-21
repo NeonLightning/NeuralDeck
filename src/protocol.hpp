@@ -1,11 +1,12 @@
 #pragma once
 #include "updates.hpp"
+#include "task_alert.hpp"
 #include <nlohmann/json.hpp>
 #include <string>
 namespace cloudcli {
 inline nlohmann::json signedOutConfig(const nlohmann::json &config) {
   auto prefs = nlohmann::json::object();
-  for (auto key : {"theme", "font", "show_sessions", "codex_ssh", "codex_directory", updates::preference})
+  for (auto key : {"theme", "font", "show_sessions", "codex_ssh", "codex_directory", updates::preference, alerts::preference})
     if (config.contains(key))
       prefs[key] = config.at(key);
   return prefs;

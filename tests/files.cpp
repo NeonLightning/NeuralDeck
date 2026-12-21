@@ -15,6 +15,14 @@ int main() {
          "/demo/my folder");
   assert(!valid(".") && !valid("..") && !valid("a/b") && !valid("\n"));
   assert(valid("a b.txt"));
+  Location previous{false, "/demo/src", "/"}, root{false, "/demo", "/"};
+  vector<Entry> rows{{"a"}, {"src"}, {"z"}};
+  assert(restoreSelection(previous, root, "z", 2, Op::List, "").row(rows) == 1);
+  assert(restoreSelection(root, root, "z", 1, Op::List, "").row(rows) == 2);
+  assert(restoreSelection(root, root, "b", 0, Op::Rename, "src").row(rows) ==
+         1);
+  assert(restoreSelection(root, root, "b", 3, Op::Delete, "").row(rows) == 2);
+  assert(restoreSelection(root, root, "b", 3, Op::Delete, "").row({}) == -1);
   int deletes = 0;
   auto request = [&](string method, string path, Json body) -> Json {
     if (path.starts_with("/api/projects?"))

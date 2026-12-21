@@ -2,6 +2,7 @@
 #include "client.hpp"
 #include "codex_connections.hpp"
 #include "hermes_data.hpp"
+#include "gemini.hpp"
 
 namespace direct {
 inline string executable(bool remote) {
@@ -109,6 +110,12 @@ inline vector<J> history(bool remote, shared_ptr<Connection> link,
   }
   if (!link || access(link->socket.c_str(), F_OK) != 0)
     return {};
+  if (target == providers::RemoteGemini) {
+    auto rows = gemini::parse(requestSSH(link,
+        R"(sh -c 'export PATH="$HOME/.local/bin:$PATH"; exec agy conversations list --sort age --limit 0')", 8));
+    for (auto &row : rows) row["provider"] = "gemini-ssh";
+    return rows;
+  }
   bool agent =
       target == providers::RemoteHermes || target == providers::RemoteCopilot;
   auto command =

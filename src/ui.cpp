@@ -45,10 +45,6 @@ static void showShortcuts() {
     gtk_grid_attach(GTK_GRID(grid), keyLabel, 0, i, 1, 1);
     gtk_grid_attach(GTK_GRID(grid), label(desc), 1, i++, 1, 1);
   }
-  if (direct::ssh() || !hermes::executable().empty() || !hermes::executable(true).empty()) {
-    gtk_grid_attach(GTK_GRID(grid), label("F8"), 0, i, 1, 1);
-    gtk_grid_attach(GTK_GRID(grid), label("Cycle through available terminals"), 1, i, 1, 1);
-  }
   pack(gtk_dialog_get_content_area(GTK_DIALOG(d)), scroll(grid), true);
   gtk_widget_show_all(d);
   gtk_dialog_run(GTK_DIALOG(d));
@@ -146,11 +142,11 @@ bool sshDialog(GtkWindow *parent) {
   gtk_window_set_transient_for(GTK_WINDOW(d), parent);
   auto b = gtk_dialog_get_content_area(GTK_DIALOG(d));
   auto mode = gtk_combo_box_text_new();
-  constexpr providers::Id targets[] = {providers::Shell, providers::SSH, providers::RemoteHermes, providers::RemoteCopilot};
-  for (auto title : {"Login shell", "Codex", "Hermes", "GitHub Copilot"})
+  constexpr providers::Id targets[] = {providers::Shell, providers::SSH, providers::RemoteHermes, providers::RemoteCopilot, providers::RemoteGemini};
+  for (auto title : {"Login shell", "Codex", "Hermes", "GitHub Copilot", "Gemini (Antigravity)"})
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode), title);
   int index = 0;
-  for (int i = 0; i < 4; ++i) if (targets[i] == providers::current) index = i;
+  for (size_t i = 0; i < size(targets); ++i) if (targets[i] == providers::current) index = i;
   gtk_combo_box_set_active(GTK_COMBO_BOX(mode), index);
   pack(b, label("Open on server"));
   pack(b, mode);
@@ -449,6 +445,13 @@ void addUpdates(GtkWidget *content) {
     savePreferences();
   });
   pack(row, toggle);
+  auto notifications = gtk_check_button_new_with_label("Notify when background tasks finish or need input");
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(notifications), config.value(alerts::preference,true));
+  action(notifications,"toggled",[notifications]{
+    config[alerts::preference] = bool(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(notifications)));
+    savePreferences();
+  });
+  pack(content,notifications);
   auto info = box(false, 8);
   pack(content, info);
   updateLabel = label("");
@@ -656,6 +659,7 @@ static void draft() {
   gtk_widget_grab_focus(termWidget);
 }
 static gboolean shortcut(GtkWidget *, GdkEventKey *e, gpointer) {
+  if (filesKey(e)) return true;
   switch (e->keyval) {
   case GDK_KEY_F1:
     help();
@@ -697,7 +701,7 @@ void providerControls() {
   gtk_button_set_label(GTK_BUTTON(codexTab), direct::choice == providers::SSH ? "Codex · SSH" :
                        direct::choice == providers::Native ? "Codex · Local" : "Codex");
   css(hermesTab,providers::current==providers::Hermes?"new":"hermes-tab");
-  css(geminiTab, providers::gemini() ? "new" : "gemini-tab");
+  css(geminiTab, providers::current == providers::Gemini ? "new" : "gemini-tab");
   gtk_widget_set_visible(geminiTab, !gemini::executable().empty());
   css(copilotTab,providers::current==providers::Copilot?"new":"copilot-tab");
   bool shell = direct::shell();
@@ -720,7 +724,7 @@ void switchProvider(){
  if (!hermes::executable().empty()) tabs.push_back(providers::Hermes);
  if (!gemini::executable().empty()) tabs.push_back(providers::Gemini);
  if (!hermes::executable(true).empty()) tabs.push_back(providers::Copilot);
- for (auto remote : {providers::Shell, providers::RemoteHermes, providers::RemoteCopilot})
+ for (auto remote : {providers::Shell, providers::RemoteHermes, providers::RemoteCopilot, providers::RemoteGemini})
    if (direct::links[remote]) tabs.push_back(remote);
  auto it = find(tabs.begin(), tabs.end(), providers::current);
  auto target = it == tabs.end() || ++it == tabs.end() ? tabs.front() : *it;
@@ -803,7 +807,7 @@ int desktop() {
   });
 
   sshButton = button(toolbar, "SSH", [] { sshDialog(GTK_WINDOW(win)); });
-  gtk_widget_set_tooltip_text(sshButton, "Open a remote shell, Codex, Hermes or Copilot");
+  gtk_widget_set_tooltip_text(sshButton, "Open a remote shell, Codex, Hermes, Copilot or Gemini");
   bashButton = button(toolbar, "Bash", [] {
     if (!direct::ssh()) { openTerminal(project(), "", "bash"); return; }
     auto link = direct::connection();

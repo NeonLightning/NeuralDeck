@@ -90,4 +90,5 @@ void sessionMenu(GtkListBoxRow *row, GdkEvent *event);
 
 inline GtkWidget *activityLabel = nullptr;
 void resetFiles();
+bool filesKey(GdkEventKey *e);
 void filePanel(GtkWidget *deck, GtkWidget *viewport, GtkWidget *footer);

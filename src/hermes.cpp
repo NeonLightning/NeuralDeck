@@ -187,7 +187,7 @@ void spawn(VteTerminal *term, const string &id) {
     argv.push_back(arg.data());
   argv.push_back(nullptr);
   status(direct::ssh() ? string(providers::name()) + " · SSH · " + direct::destination() : string(providers::name()) + " · local");
-  auto dir = google ? g_getenv("NEURALDECK_GEMINI_DIR") : nullptr;
+  auto dir = google && !direct::ssh() ? g_getenv("NEURALDECK_GEMINI_DIR") : nullptr;
   if (providers::current == providers::Native && !direct::directory.empty()) dir = direct::directory.c_str();
   if (!dir || !g_path_is_absolute(dir)) dir = g_get_home_dir();
   vte_terminal_spawn_async(

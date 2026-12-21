@@ -4,7 +4,7 @@ NeuralDeck brings Codex, Hermes and GitHub Copilot together in one desktop termi
 
 On Linux, choose **Local**, **SSH** or **CloudCLI** from the Codex connection menu. Windows uses CloudCLI for Codex.
 
-On Linux and Windows you can also run [local Hermes](#local-hermes) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) also runs locally through its own CLI.
+On Linux and Windows you can also run [local Hermes](#local-hermes) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) runs locally or over SSH through Antigravity CLI.
 
 [Browse the theme gallery](THEMES.md)
 
@@ -47,7 +47,7 @@ Sign in on first launch. The AppImage stores settings separately from the extrac
 
 ### Direct SSH on Linux
 
-Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex**, **Hermes** or **GitHub Copilot**, enter a host or SSH alias and choose **Connect**. The login shell works without an AI agent. Each remote agent needs its own CLI and account on the server. NeuralDeck checks the remote PATH and `~/.local/bin`.
+Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex**, **Hermes**, **GitHub Copilot** or **Gemini (Antigravity)**, enter a host or SSH alias and choose **Connect**. The login shell works without an AI agent. Each remote agent needs its own CLI and account on the server. NeuralDeck checks the remote PATH and `~/.local/bin`.
 
 **Shell** opens the server’s login shell alongside the active SSH agent. Use **F8** to cycle through open SSH terminals and local providers. Each SSH terminal authenticates through OpenSSH. The remote Hermes and Copilot session lists use Python 3 and SQLite on the server to read the active profile’s history.
 
@@ -55,6 +55,7 @@ Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex
 ./neuraldeck --ssh myserver --ssh-app shell
 ./neuraldeck --ssh myserver --ssh-app hermes
 ./neuraldeck --ssh myserver --ssh-app copilot
+./neuraldeck --ssh myserver --ssh-app gemini
 ```
 
 ### Codex connections
@@ -90,7 +91,9 @@ On Linux, install [Google Antigravity CLI](https://antigravity.google/docs/cli/)
 2. Choose **Sign in with Google in browser** and complete sign-in. If the terminal is already open, click the active **Gemini** tab to see account options.
 3. After sign-in exits, choose **New Gemini**. Use `/model` to select a model and `/logout` to sign out. Antigravity manages your Google credentials.
 
-The sidebar lists conversations from `agy conversations list` and refreshes every five seconds while visible. Select a conversation to resume it. New sessions start in your home folder unless you set `NEURALDECK_GEMINI_DIR` to an absolute directory. This integration was tested with Antigravity CLI 1.6.1.
+For a remote session, install `agy` on the server, choose **SSH → Gemini (Antigravity)** and sign in there. The sidebar uses the server’s conversation history. Local path overrides apply only to local sessions.
+
+The sidebar lists conversations from `agy conversations list` and refreshes every five seconds while visible. Select a conversation to resume it. New local sessions start in your home folder unless you set `NEURALDECK_GEMINI_DIR` to an absolute directory. This integration was tested with Antigravity CLI 1.6.1.
 
 ## GitHub Copilot
 
@@ -131,13 +134,25 @@ Selecting a session that NeuralDeck recognizes as active brings its terminal int
 
 The visible sessions list checks for changes every five seconds on the active tab. Checks pause while the sidebar is hidden or the window is minimized. Press **F5** for an immediate refresh. An alternate icon, dot or Windows asterisk marks sessions with activity since you last opened them. NeuralDeck treats the first list as read and keeps encrypted read times on this device until sign-out. CloudCLI supplies activity timestamps, so changes other than messages can also trigger a marker.
 
-Click **Files** on the bottom bar to open or close the file manager below the terminal. On Linux, drag the divider to resize it. **Current** returns to the terminal’s working folder. When a shell does not report directory changes, NeuralDeck uses its starting folder.
+### Background task notifications
+
+NeuralDeck can notify you when an agent needs input or finishes while you’re using another tab or app. Turn these alerts on or off in **Settings**. They are on by default. Alerts show the provider and status only. Detection uses visible CLI prompts, so changes in wording can cause missed or incorrect alerts.
+
+### Files
+
+Press **F9** or click **Files** on the bottom bar to open or close the file manager below the terminal. On Linux, drag the divider to resize it. **Current** returns to the terminal’s working folder. When a shell does not report directory changes, NeuralDeck uses its starting folder.
 
 - Double-click a folder to enter it or a text file to preview it (up to 256 KiB). Use **Up** to go back a level.
 - Use **+ File**, **+ Folder**, **Rename**, or **Copy path**. **Delete** and the Delete key ask for confirmation first.
 - CloudCLI Codex and Bash browse the CloudCLI server. File operations are limited to registered projects and the entries CloudCLI exposes. Remote deletion is permanent, including a folder’s contents.
 - SSH terminals browse the connected server using Python 3 over the existing connection. The server must allow additional SSH channels. **Current** uses the terminal’s reported directory or the remote login folder. Rename uses GNU `mv`. Confirmed deletes are permanent and include folder contents.
 - Local Codex, Hermes, Copilot and Gemini browse local files. Linux moves deleted items to Trash. Windows requests the Recycle Bin when available.
+
+In an SSH folder, choose **Upload** or drag a local file onto the panel and confirm. To download, select a remote file, choose **Download** and pick a new destination. You can cancel from the progress bar. Transfers support one regular file at a time. Choose **Replace** to overwrite an existing file after the transfer completes, or **Cancel** to keep it. Folders and symbolic links are excluded.
+
+With the file list focused, use **↑ / ↓** to select an item, **Enter / →** to open or preview it and **Backspace / ←** to go up. **F2** renames, **F5** refreshes, **Ctrl+C** copies the path and **Delete** asks for confirmation. **Esc** returns focus to the terminal.
+
+### Sessions and shortcuts
 
 Right-click a session to pin, rename, fork, archive, delete, or copy its ID. Use **Hide** to collapse the sidebar and the arrow tab to bring it back. **Settings** lets you override the theme font.
 
@@ -151,7 +166,8 @@ Click **?** beside **NEURALDECK** for the full shortcut list.
 | F5 | Refresh sessions |
 | F6 | Open account settings |
 | F7 | Draft text locally, then press Enter to paste it for review |
-| F8 | Cycle through installed providers |
+| F8 | Cycle through installed providers and open SSH sessions |
+| F9 | Open or close Files |
 | Ctrl + Shift + C | Copy selected terminal text |
 | Ctrl + V, Ctrl + Shift + V or Shift + Insert | Paste text or an image |
 | Ctrl + C | Copy selected text, or interrupt when nothing is selected |

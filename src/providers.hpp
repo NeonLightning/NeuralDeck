@@ -2,7 +2,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 namespace providers {
-enum Id { Cloud, Hermes, Copilot, Gemini, Native, SSH, Shell, RemoteHermes, RemoteCopilot, Count };
+enum Id { Cloud, Hermes, Copilot, Gemini, Native, SSH, Shell, RemoteHermes, RemoteCopilot, RemoteGemini, Count };
 // Full-screen TUIs expose relative page navigation, not a document length.
 inline constexpr int pageRadius = 8;
 inline std::string pageKeys(int delta) {
@@ -14,7 +14,7 @@ inline std::string pageKeys(int delta) {
 inline bool deviceCode = false;
 inline Id current = Cloud;
 inline bool local() { return current != Cloud; }
-inline bool gemini() { return current == Gemini; }
+inline bool gemini() { return current == Gemini || current == RemoteGemini; }
 inline bool copilot() { return current == Copilot || current == RemoteCopilot; }
 inline const char *name() {
   if (current == Shell) return "Shell";
@@ -23,6 +23,7 @@ inline const char *name() {
 inline const char *key() {
   if (current == RemoteHermes) return "hermes-ssh";
   if (current == RemoteCopilot) return "copilot-ssh";
+  if (current == RemoteGemini) return "gemini-ssh";
   if (current == Shell) return "shell-ssh";
   return current == Native ? "codex-local" : current == SSH ? "codex-ssh" : gemini() ? "gemini" : copilot() ? "copilot" : local() ? "hermes" : "codex";
 }

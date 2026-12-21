@@ -53,6 +53,28 @@ inline string parent(const Location &loc) {
   auto at = loc.path.rfind('/');
   return at == string::npos ? loc.path : loc.path.substr(0, max(size_t(1), at));
 }
+// Restore by name across refreshes and by row after a deletion.
+struct Selection {
+  string name;
+  int index;
+  int row(const vector<Entry> &entries) const {
+    for (size_t i = 0; i < entries.size(); ++i)
+      if (entries[i].name == name)
+        return int(i);
+    return min(max(0, index), int(entries.size()) - 1);
+  }
+};
+inline Selection restoreSelection(const Location &previous,
+                                  const Location &next, const string &selected,
+                                  int index, Op op, const string &name) {
+  if (op == Op::Rename || op == Op::File || op == Op::Folder)
+    return {name, index};
+  if (previous.path == next.path)
+    return {selected, index};
+  if (!previous.path.empty() && parent(previous) == next.path)
+    return {pathText(native(previous.path).filename()), 0};
+  return {"", 0};
+}
 inline bool valid(const string &name) {
   if (name.empty() || name == "." || name == ".." ||
       name.find_first_of("/\\") != string::npos ||

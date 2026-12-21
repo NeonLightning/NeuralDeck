@@ -189,7 +189,7 @@ bool login(bool allowLocal) {
   if (allowLocal && !direct::executable(true).empty()) {
     auto panel = page("SSH");
     pack(panel, label("Connect directly with OpenSSH."));
-    pack(panel, label("Choose a shell, Codex, Hermes or GitHub Copilot."));
+    pack(panel, label("Choose a shell, Codex, Hermes, Copilot or Gemini."));
     localButton(panel, "Choose SSH connection…", openSSH);
   }
   gtk_notebook_set_show_tabs(GTK_NOTEBOOK(tabs),
@@ -474,9 +474,10 @@ int main(int argc, char **argv) {
         string app = argv[++i];
         if (app == "shell") providers::current = providers::Shell;
         else if (app == "hermes") providers::current = providers::RemoteHermes;
+        else if (app == "gemini") providers::current = providers::RemoteGemini;
         else if (app == "copilot") providers::current = providers::RemoteCopilot;
         else if (app == "codex") providers::current = providers::SSH;
-        else throw runtime_error("Expected shell, codex, hermes or copilot");
+        else throw runtime_error("Expected shell, codex, hermes, copilot or gemini");
       } else if (arg == "--gemini") {
         if (gemini::executable().empty()) throw runtime_error("Antigravity CLI not found");
         providers::current = providers::Gemini;
@@ -495,7 +496,7 @@ int main(int argc, char **argv) {
         else config["project"] = argv[++i];
       }
       else {
-        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-app shell|codex|hermes|copilot] | --hermes | --copilot | --gemini] [--project PATH]"
+        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }
