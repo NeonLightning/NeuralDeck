@@ -9,6 +9,7 @@ inline bool supports(providers::Id id) {
   return id == providers::Gemini || id == providers::Copilot;
 }
 inline string title(providers::Id id, const string &name) {
+  if (id == providers::Hermes) return "Hermes · " + name;
   return string(id == providers::Gemini ? "Gemini" : "Copilot") + " · " +
          (name.empty() ? "Default" : name);
 }

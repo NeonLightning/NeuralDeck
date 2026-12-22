@@ -48,6 +48,24 @@ J sizeFrame() {
           {"cols", max(2, int(s.ws_col))},
           {"rows", max(2, int(s.ws_row))}};
 }
+// CloudCLI replays terminal deltas on reconnect. Its extra banner moves
+// the cursor, and back-to-back resizes can collapse into one SIGWINCH.
+bool firstOutput = true;
+guint redrawTimer = 0;
+void redrawAfterReplay() {
+  redrawTimer = g_timeout_add(180, [](gpointer) -> gboolean {
+    auto wider = sizeFrame();
+    wider["cols"] = wider["cols"].get<int>() + 1;
+    sendFrame(wider);
+    redrawTimer = g_timeout_add(100, [](gpointer) -> gboolean {
+      redrawTimer = 0;
+      sendFrame(sizeFrame());
+      return G_SOURCE_REMOVE;
+    }, nullptr);
+    return G_SOURCE_REMOVE;
+  }, nullptr);
+}
+
 void title(string value) {
   cout << "\033]0;NeuralDeck · " << value << "\007" << flush;
 }
@@ -61,6 +79,11 @@ void message(SoupWebsocketConnection *, int type, GBytes *b, gpointer) {
   // CloudCLI emits auth_url for ordinary links too. Only terminal output
   // and connection events should drive the activity indicator.
   if (kind == "output") {
+    if (exchange(firstOutput, false) && !plain &&
+        data == "\033[36m[Reconnected to existing session]\033[0m\r\n") {
+      redrawAfterReplay();
+      return;
+    }
     if(auto cwd=files::welcome(data); !cwd.empty()) {
       g_autofree auto uri=g_filename_to_uri(cwd.c_str(),nullptr,nullptr);
       if(uri)cout<<"\033]7;"<<uri<<"\007";
@@ -139,6 +162,7 @@ int shell(int argc, char **argv) {
       soup_websocket_connection_set_max_incoming_payload_size(socketConn,
                                                               32 * 1024 * 1024);
       tcsetattr(0, TCSANOW, &raw);
+      firstOutput = true;
       pending.clear();
       auto in = g_unix_fd_add(0, G_IO_IN, input, nullptr);
       auto initial = sizeFrame();
@@ -173,6 +197,7 @@ int shell(int argc, char **argv) {
           &initial);
       title(plain ? "SHELL" : "READY");
       g_main_loop_run(loop);
+      if (redrawTimer) g_source_remove(exchange(redrawTimer, 0));
       resumeOutput();
       g_source_remove(timer);
       close(fd);

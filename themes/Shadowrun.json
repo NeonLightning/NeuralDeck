@@ -1,0 +1,32 @@
+{
+  "background": "#03031e",
+  "foreground": "#f4f1ff",
+  "panel": "#030335",
+  "accent": "#a6b6ff",
+  "secondary": "#ffba59",
+  "muted": "#b3b7e8",
+  "rule": "#5558ff",
+  "font": "VT323 16",
+  "ui_font": "VT323",
+  "ui_size": 20,
+  "cursor": "BLOCK",
+  "screen_layout": "right-fade",
+  "palette": [
+    "03031e",
+    "ff7865",
+    "62e3a6",
+    "ffba59",
+    "949eff",
+    "e599dc",
+    "47ded5",
+    "e9e7ff",
+    "999dd2",
+    "ff9981",
+    "92ffae",
+    "ffda76",
+    "bcc7ff",
+    "ffb8ee",
+    "82ffeb",
+    "ffffff"
+  ]
+}

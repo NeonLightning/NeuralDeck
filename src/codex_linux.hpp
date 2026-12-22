@@ -44,12 +44,12 @@ struct Connection {
     unlink(socket.c_str());
     rmdir(fs::path(socket).parent_path().c_str());
   }
-  vector<string> args(bool history, bool savedPassword = false) const {
+  vector<string> args(bool history, bool savedPassword = false, bool reuse = false) const {
     vector<string> a{"-S", socket};
     if (!service.empty())
       a.insert(a.end(), {"-p", service});
-    if (history)
-      a.insert(a.end(), {"-T", "-o", "BatchMode=yes", "-o",
+    if (history || reuse)
+      a.insert(a.end(), {history ? "-T" : "-tt", "-o", "BatchMode=yes", "-o",
                          "ProxyCommand=false", "-o", "ControlMaster=no"});
     else
       a.insert(a.end(),
@@ -57,7 +57,7 @@ struct Connection {
     if (password) {
       // Override per-host key settings, including when reusing the control socket.
       a.insert(a.end(), {"-o", "PubkeyAuthentication=no", "-o", "IdentityAgent=none"});
-      if (!history) {
+      if (!history && !reuse) {
         a.insert(a.end(), {"-o", "BatchMode=no", "-o", "PasswordAuthentication=yes"});
         if (savedPassword)
           a.insert(a.end(), {"-o", "PreferredAuthentications=password", "-o",
@@ -240,13 +240,18 @@ inline vector<J> history(bool remote, shared_ptr<Connection> link,
 inline void appendArgs(vector<string> &args, const string &id) {
   if (ssh()) {
     auto &link = connection();
-    if (providers::current == providers::SSH || !link)
-      link = make_shared<Connection>(host, port, passwordAuth);
-    else
-      link = make_shared<Connection>(link->destination, link->service, link->password);
-    auto secret = link->password ? sshProfiles::secret(config, link->destination, link->service) : string{};
-    if (!secret.empty()) link->askpass.prepare(args, link->socket, secret);
-    auto options = link->args(false, !secret.empty());
+    // Sidebar resumes share the original PTY's authenticated connection.
+    bool reuse = !id.empty() && link && access(link->socket.c_str(), F_OK) == 0;
+    string secret;
+    if (!reuse) {
+      if (providers::current == providers::SSH || !link)
+        link = make_shared<Connection>(host, port, passwordAuth);
+      else
+        link = make_shared<Connection>(link->destination, link->service, link->password);
+      if (link->password) secret = sshProfiles::secret(config, link->destination, link->service);
+      if (!secret.empty()) link->askpass.prepare(args, link->socket, secret);
+    }
+    auto options = link->args(false, !secret.empty(), reuse);
     args.insert(args.end(), options.begin(), options.end());
     if (remoteAgent())
       args.push_back(agentCommand(providers::current, id));

@@ -14,7 +14,7 @@ Close the old app first. The Linux AppImage imports the previous configuration o
 
 ## Download
 
-Choose one package from the [latest release](https://github.com/NeonLightning/NeuralDeck/releases/latest). The packages include [26 themes](THEMES.md), preview images, and fonts.
+Choose one package from the [latest release](https://github.com/NeonLightning/NeuralDeck/releases/latest). The [theme gallery](THEMES.md) shows all 27 themes in the current source tree, including [Shadowrun](themes/Shadowrun.png). Packages include previews and fonts.
 
 | Platform | Package | When to choose it |
 | --- | --- | --- |
@@ -42,8 +42,21 @@ Sign in on first launch. The AppImage stores settings separately from the extrac
 
 1. Extract the entire archive into a private folder you can write to. Keep `themes/` and `config.json` beside the executable.
 2. Run `./neuraldeck` on Linux or double-click `neuraldeck.exe` on Windows.
-3. Choose your connection. Use the arrow beside **Codex** on Linux or click the active **Codex** tab on Windows to change it later.
+3. Choose your connection. Right-click **Codex** on Linux or click the active **Codex** tab on Windows to change it later.
 4. Open a saved session from the sidebar or choose **New Codex**.
+
+### Switching accounts on Linux
+
+Click a provider button to return to its terminal. **Right-click the button** to choose an account, sign in, or open **Close connection**. Press **F8** to cycle through open terminals, including other accounts for the same provider.
+
+| Right-click | Choose |
+| --- | --- |
+| **Codex** | Local Codex, a saved CloudCLI login, or **CloudCLI logins…** to add one |
+| **SSH** | An open terminal, **Saved SSH logins** → host → agent, or **New SSH connection…** |
+| **Gemini** or **Copilot** | A profile or **Add or sign in…** |
+| **Hermes** | **Profiles and sign-in…** |
+
+To keep work and personal CLI history separate, choose **Add or sign in… → + Add another account**, enter a label, and select **Browser sign-in**. Gemini also offers **Manual sign-in** and Copilot offers **Device code**. Choose **Default** to use your existing CLI configuration. Named profiles keep separate CLI settings and history, but the browser and system credential store can still share accounts. Check the identity shown by the CLI.
 
 ### Direct SSH on Linux
 
@@ -53,11 +66,11 @@ Choose **New SSH login** and enter a destination and optional port. **Connect** 
 
 Passwords match the exact destination and port. Use explicit usernames for different accounts on the same server. Editing the destination or port clears the password field. Clearing the field and connecting removes the stored password and restores terminal prompts, including keyboard-interactive authentication. Password mode disables public-key authentication and SSH agent use for the destination. Saved passwords require standard SSH password authentication. If the server offers only public keys, it cannot accept a password. OpenSSH still checks host keys. From the command line, add **--ssh-password** after **--ssh HOST** to use the matching saved password or prompt.
 
-Click **SSH** to resume the last open SSH terminal. If none is open, the connection picker appears. The arrow beside **SSH** always opens the picker.
+Click **SSH** to resume the last open SSH terminal. If none is open, the connection picker appears. Right-click **SSH** and choose **New SSH connection…** to open the picker at any time.
 
-On Linux, **Disconnect** in the bottom bar closes the current terminal for any provider, including local Codex, Hermes, Gemini and Copilot. Saved logins are kept. Disconnect returns to your most recently used live tab. A failed connection can be dismissed without confirmation. The arrow beside **SSH** also lists open SSH terminals so you can disconnect one in the background. Closing a terminal can interrupt tasks and file transfers.
+**Disconnect** in the bottom bar closes the active connection and returns to the last live tab. To close a background connection, right-click its provider and choose **Close connection**. Saved logins stay available. A failed connection can be dismissed without confirmation.
 
-**Shell** opens the server’s login shell alongside the active SSH agent. Use **F8** to cycle through open SSH terminals and local providers. Each SSH terminal authenticates through OpenSSH. The remote Hermes and Copilot session lists use Python 3 and SQLite on the server to read the active profile’s history.
+**Shell** opens the server’s login shell alongside the active SSH agent. Use **F8** to cycle through open SSH terminals and local providers. OpenSSH handles authentication for each connection. The remote Hermes and Copilot session lists use Python 3 and SQLite on the server to read the active profile’s history.
 
 ```sh
 ./neuraldeck --ssh myserver --ssh-app shell
@@ -102,7 +115,7 @@ New Codex and Bash sessions start in the CloudCLI server’s working directory b
 On Linux, install [Google Antigravity CLI](https://antigravity.google/docs/cli/) separately. NeuralDeck looks for `agy` on PATH or in `~/.local/bin`. You can also set `NEURALDECK_AGY_EXE` to its absolute path. Restart NeuralDeck after installing the CLI.
 
 1. Choose **Gemini** on the sign-in screen, or launch with `neuraldeck --gemini`.
-2. Choose **Sign in with Google in browser** and complete sign-in. If the terminal is already open, click the arrow beside **Gemini** to see account options.
+2. Choose **Sign in with Google in browser** and complete sign-in. If the terminal is already open, right-click **Gemini** to see account options.
 3. After sign-in exits, choose **New Gemini**. Use `/model` to select a model and `/logout` to sign out. Antigravity manages your Google credentials.
 
 For a remote session, install `agy` on the server, choose **SSH → Gemini (Antigravity)** and sign in there. The sidebar uses the server’s conversation history. Local path overrides apply only to local sessions.
@@ -115,7 +128,7 @@ On Linux, open the **Gemini** or **Copilot** menu and choose **Add or sign in…
 
 Install GitHub Copilot CLI separately. NeuralDeck looks for `copilot` on PATH or in `~/.local/bin` on Linux. Windows needs a native `copilot.exe` on PATH or at the path specified by `NEURALDECK_COPILOT_EXE`. Restart NeuralDeck after installing it.
 
-1. Choose **Copilot** on the sign-in screen or launch with `--copilot`. Use the arrow beside **Copilot** on Linux or click the active Copilot tab on Windows for account options.
+1. Choose **Copilot** on the sign-in screen or launch with `--copilot`. Right-click **Copilot** on Linux or click the active Copilot tab on Windows for account options.
 2. Use your current GitHub account or choose browser sign-in and authorize in your default browser. Choose **Use device code** if the browser cannot return to this computer.
 3. After login exits, choose **New Copilot**. Use `/user` to switch accounts or `/logout` to sign out. Copilot CLI handles GitHub credentials.
 
@@ -130,13 +143,13 @@ Install the [Hermes Agent CLI](https://hermesagent.com/docs/getting-started/inst
 
 Use **F8** or the **Hermes** and **Codex** header tabs to switch terminals. Both stay running while you switch. Hermes runs on this computer with your existing agent configuration and model provider. A new terminal starts in your home directory.
 
-On Linux, open the arrow beside **Hermes** and choose **Profiles and sign-in…**. On Windows, click the active **Hermes** tab again. Choose **Use profile** (Windows **Use Hermes**) to switch or **Sign in** (Windows **Sign in with Hermes**) to run the interactive `hermes model` provider setup. After setup exits, click **New Hermes**. Hermes manages its own credentials.
+On Linux, right-click **Hermes** to switch between saved profiles or choose **Profiles and sign-in…**. Each open profile keeps its own conversations running. On Windows, click the active **Hermes** tab again. Choose **Use profile** (Windows **Use Hermes**) to switch or **Sign in** (Windows **Sign in with Hermes**) to run the interactive `hermes model` provider setup. After setup exits, click **New Hermes**. Hermes manages its own credentials.
 
 Select a local session to resume it. NeuralDeck reads up to 1,000 visible local conversations from `$HERMES_HOME/state.db` (normally under `~/.hermes` on Linux or `%LOCALAPPDATA%\hermes` on Windows) in read-only mode. It skips archived, empty and gateway sessions. Press **F1** for command shortcuts or use `/help` in Hermes.
 
 ## Saved CloudCLI logins
 
-On Linux, use the arrow beside **Codex** or open **Settings → Codex connection**. On Windows, click the active **Codex** tab or open **Settings → Saved logins**. Select **New CloudCLI login** to add an account. For a saved account, leave the password blank and choose **Sign in**. If the token has expired, enter your password again. Each account has its own starting directory and read status. Linux keeps open CloudCLI account terminals running while you switch. Windows replaces the CloudCLI terminal and keeps Hermes open.
+On Linux, right-click **Codex** and choose **CloudCLI logins…** or open **Settings → Codex connection**. On Windows, click the active **Codex** tab or open **Settings → Saved logins**. Select **New CloudCLI login** to add an account. For a saved account, leave the password blank and choose **Sign in**. If the token has expired, enter your password again. Each account has its own starting directory and read status. Linux keeps open CloudCLI account terminals running while you switch. Windows replaces the CloudCLI terminal and keeps Hermes open.
 
 Use **Forget saved login** (Windows **Forget**) for an inactive account. Use **Settings → Sign out** to remove the active CloudCLI account. Saved CloudCLI logins authenticate to your server. Codex uses the credentials configured on that server.
 
@@ -144,7 +157,7 @@ Use **Forget saved login** (Windows **Forget**) for an inactive account. Use **S
 
 Drag an empty part of the toolbar to move the window. Double-click it to maximize or restore. NeuralDeck remembers the window size and whether it was maximized when you closed it.
 
-Use the themed scrollbar on the right to review terminal history. When Codex or Copilot controls scrolling, the arrows and drag handle send Page Up and Page Down. NeuralDeck follows Copilot’s on-screen scrollbar when visible. For Codex, the handle estimates how far you are from the latest message.
+Use the themed scrollbar on the right to review terminal history. When Codex or Copilot controls scrolling, the arrows and drag handle send Page Up and Page Down. On Linux, the mouse wheel over a full-screen Codex conversation also sends page keys when there is no native scrollback. NeuralDeck follows Copilot’s on-screen scrollbar when visible. For Codex, the handle estimates how far you are from the latest message.
 
 Selecting a session that NeuralDeck recognizes as active brings its terminal into focus. Selecting a different session replaces the terminal for that provider. Let running tasks finish before switching sessions. To switch providers and keep their terminals open, use **F8**.
 
@@ -166,7 +179,11 @@ With the file list focused, use **↑ / ↓** to select an item, **Enter / →**
 
 ### Sessions and shortcuts
 
-Right-click a session to pin, rename, fork, archive, delete, or copy its ID. Use **Hide** to collapse the sidebar and the arrow tab to bring it back. **Settings** lets you override the theme font.
+**Live conversation switching on Linux.** Select a conversation in the sidebar to load it once. Codex, Hermes, Gemini and Copilot keep named conversations running separately for each connection or profile. Each open conversation uses memory and may keep a local or remote agent running. Switching back restores the terminal and unfinished input while the process is alive. CloudCLI requests reattachment for existing conversations. A disconnected session may need to load again.
+
+On SSH, **Initial** returns to the terminal opened at login. The server’s channel limit may reduce the number of open conversations. Right-click a background conversation and choose **Close terminal** to release its resources or before archiving or deleting it. Disconnecting closes all terminals for that connection and can interrupt tasks and transfers.
+
+Right-click a session for actions supported by that provider. CloudCLI offers pin, rename, fork, archive, delete and copy ID. Use **Hide** to collapse the sidebar and the arrow tab to bring it back. **Settings** lets you override the theme font.
 
 Click **?** beside **NEURALDECK** for the full shortcut list.
 
@@ -178,7 +195,7 @@ Click **?** beside **NEURALDECK** for the full shortcut list.
 | F5 | Refresh sessions |
 | F6 | Open account settings |
 | F7 | Draft text locally, then press Enter to paste it for review |
-| F8 | Cycle through installed providers and open SSH sessions |
+| F8 | Cycle through open accounts and terminals on Linux, or available providers on Windows |
 | F9 | Open or close Files |
 | Ctrl + Shift + C | Copy selected terminal text |
 | Ctrl + V, Ctrl + Shift + V or Shift + Insert | Paste text or an image |

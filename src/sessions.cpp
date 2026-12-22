@@ -44,7 +44,7 @@ void openId(string sid) {
   auto request = ++openRequest;
   if (focusCloudSession(sid)) return;
   get(base + escape(sid),
-      [sid, request](J d) { if (request == openRequest && !providers::local()) openTerminal(d.at("project").at("path"), sid); });
+      [sid, request](J d) { if (request == openRequest && !providers::local()) openTerminal(d.at("project").at("path"), sid, "reattach"); });
 }
 void renameSSH(shared_ptr<direct::Connection> link, string id, string name) {
   if (!link || !direct::validId(id)) return;
@@ -74,6 +74,10 @@ void renameSSH(shared_ptr<direct::Connection> link, string id, string name) {
 void command(J row, string op, shared_ptr<direct::Connection> ssh = {}) {
   auto sid = str(row, "sessionId"), path = base + escape(sid);
   auto reload = [](J) { refresh(); };
+  if ((op == "Delete" || op == "Archive") && backgroundConversation(sid)) {
+    status("Close the background terminal first.");
+    return;
+  }
   if (op == "copy")
     return get(path + "/provider-id", [](J d) {
       copyText(d.at("sessionId"));
@@ -145,8 +149,8 @@ static void sessionAction(const J &row, string op, providers::Id target,
   };
   auto id = str(row, "sessionId");
   if (!current() || !direct::validId(id)) return;
-  if (id == displayedSession() && op != "unarchive") {
-    status("Switch away from the running session first.");
+  if ((id == displayedSession() || backgroundConversation(id)) && op != "unarchive") {
+    status("Close the running session first.");
     return;
   }
   string action = op == "delete" ? "Delete permanently" :
@@ -168,7 +172,7 @@ static void sessionAction(const J &row, string op, providers::Id target,
   auto answer = gtk_dialog_run(GTK_DIALOG(dialog));
   gtk_widget_destroy(dialog);
   if (answer != GTK_RESPONSE_ACCEPT || !current() ||
-      (op != "unarchive" && id == displayedSession())) return;
+      (op != "unarchive" && (id == displayedSession() || backgroundConversation(id)))) return;
   auto exe = link ? string{} : direct::executable(false);
   status("Updating Codex session…");
   thread([=] {
@@ -200,7 +204,7 @@ void clearSessions() {
 }
 static void reloadSessions(bool automatic) {
   if (direct::shell() || disconnectedTerminal() ||
-      (direct::ssh() && termWidget && !hasLiveTerminal(providers::current))) return;
+      (direct::ssh() && termWidget && !hasLiveTerminal(providers::current) && !hasConversations(providers::current))) return;
   auto load = sessionRefresh::begin([automatic](vector<J> next) {
     if (!providers::local() && unread::initialize(config))
       savePreferences();
@@ -261,6 +265,8 @@ void sessionMenu(GtkListBoxRow *row, GdkEvent *event) {
   auto m = gtk_menu_new();
   if (providers::local()) {
     auto id = str(r, "sessionId");
+    if (backgroundConversation(id))
+      menuEntry(m, "Close terminal", [id] { closeConversation(id); });
     if (codexList() && str(r,"provider") == providers::key() && direct::validId(id)) {
       auto add = [m, r, target = providers::current, link = direct::connection(),
                   archived = viewingArchive](string label, string op) {
@@ -310,6 +316,9 @@ void sessionMenu(GtkListBoxRow *row, GdkEvent *event) {
   add("Fork session\nContinue from a copy, leaving this one untouched.",
       "fork");
   divider(m);
+  auto id = str(r, "sessionId");
+  if (backgroundConversation(id))
+    menuEntry(m, "Close terminal", [id] { closeConversation(id); });
   add("Archive session", "Archive");
   add("Delete session", "Delete");
   popup(m, event, GTK_WIDGET(row));

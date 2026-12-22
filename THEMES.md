@@ -1,6 +1,10 @@
 # NeuralDeck themes
 
-Press **F4** in NeuralDeck to switch themes. Open **Settings** to change the font. Select any preview below to see it at full size.
+[Back to NeuralDeck](README.md) · [Switching accounts](README.md#switching-accounts-on-linux)
+
+Press **F4** to preview all 27 themes. Use the arrow keys to compare them and open **Settings** to override the font.
+
+Select a preview for the full 1350 × 820 image. Each shows the same sample Gemini session on Linux with the Linux toolbar. Right-click a provider for account options. The buttons you see depend on the installed CLIs. Windows uses native controls.
 
 [Terminal colors](#terminal-colors) · [Flower Child and Punk Anarchy](#flower-child-and-punk-anarchy) · [Hackers](#hackers) · [City and retro](#city-and-retro) · [Editing themes](#editing-themes)
 
@@ -149,9 +153,13 @@ Press **F4** in NeuralDeck to switch themes. Open **Settings** to change the fon
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center">
+    <td width="50%" align="center">
       <strong>Hacker Rat</strong><br>
       <a href="themes/Hacker%20Rat.png"><img src="themes/Hacker%20Rat.png" width="675" alt="Hacker Rat with a neon cyan and magenta terminal"></a>
+    </td>
+    <td width="50%" align="center">
+      <strong>Shadowrun</strong><br>
+      <a href="themes/Shadowrun.png"><img src="themes/Shadowrun.png" width="675" alt="SNES-inspired indigo menus and a pixel-art Seattle street with a teal dragon sign"></a>
     </td>
   </tr>
 </table>

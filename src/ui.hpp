@@ -84,6 +84,9 @@ inline bool disconnectedTerminal() {
   return termWidget && g_object_get_data(G_OBJECT(termWidget), "offline");
 }
 void updateDisconnectButton();
+bool hasConversations(providers::Id target);
+bool backgroundConversation(const string &id);
+void closeConversation(const string &id);
 void discardParked(providers::Id target);
 void toggleTerminal(providers::Id target);
 void switchProvider(providers::Id target);

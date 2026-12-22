@@ -17,6 +17,12 @@ int main(int argc, char **argv) {
     assert(find(options.begin(), options.end(), "IdentityAgent=none") !=
            options.end());
   }
+  auto channel = passwordLogin.args(false, false, true);
+  for (auto flag : {"-tt", "ControlMaster=no", "BatchMode=yes", "ProxyCommand=false",
+                    "PubkeyAuthentication=no", "IdentityAgent=none"})
+    assert(find(channel.begin(), channel.end(), flag) != channel.end());
+  assert(find(channel.begin(), channel.end(), "BatchMode=no") == channel.end());
+  assert(channel.at(1) == passwordLogin.socket);
   auto keys = direct::Connection("fixture", "").args(false);
   assert(find(keys.begin(), keys.end(), "PubkeyAuthentication=no") ==
          keys.end());

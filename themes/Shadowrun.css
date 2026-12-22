@@ -1,0 +1,160 @@
+/* Indigo inventory panels with a double pixel rim. */
+window, dialog, notebook, notebook header, notebook stack,
+menu, menuitem, list, list row, viewport {
+  background: #03032e;
+  color: #f4f1ff;
+  font-family: "VT323", "DejaVu Sans Mono", monospace;
+  font-size: 20px;
+}
+
+label {
+  color: inherit;
+  text-shadow: 1px 2px #020212;
+}
+
+#bar, #sidebar, #status, menu {
+  background: #030335;
+  border: 2px solid #686bff;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 2px #eeecff, inset 0 0 0 4px #343af6;
+  padding: 7px 10px;
+}
+
+#bar .app-title {
+  color: #ffba59;
+  font-size: 24px;
+  letter-spacing: 2px;
+  text-shadow: 2px 2px #933d27;
+}
+
+button, combobox button, entry {
+  background: #090940;
+  border: 2px solid #4c50bf;
+  border-radius: 0;
+  color: #f4f1ff;
+  padding: 1px 7px;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+button:focus, entry:focus {
+  border-color: #ffca70;
+}
+
+button:hover, menuitem:hover, #bar button:hover, list row:hover {
+  background: #212170;
+  border-color: #b8bfff;
+  color: white;
+}
+
+#bar #new, button:checked, list row:selected {
+  background: #242493;
+  color: #fff;
+  border-color: #e2e2ff;
+}
+
+#bar button.window-control {
+  padding: 0 4px;
+}
+
+#bar button.close-window {
+  color: #ff9472;
+}
+
+entry {
+  background: #020220;
+  caret-color: #ffba59;
+}
+
+entry image, entry placeholder, .dim-label {
+  color: #b3b7e8;
+  opacity: 1;
+}
+
+#sidebar {
+  padding: 9px;
+  color: #ffcb75;
+}
+
+#sidebar list, #sidebar viewport, #sessions-scroll {
+  background: #030335;
+}
+
+#sidebar row {
+  background: #030335;
+  color: #f4f1ff;
+  border-left: 4px solid transparent;
+  border-bottom: 1px solid #242466;
+  padding-left: 6px;
+}
+
+#sidebar row:hover {
+  background: #11115b;
+  border-left-color: #747fff;
+}
+
+#sidebar row:selected {
+  color: #fff;
+  background: #161674;
+  border-left-color: #ffba59;
+  box-shadow: inset 0 0 0 2px #535bff;
+}
+
+#sidebar row:selected .dim-label {
+  color: #ffda76;
+}
+
+paned separator {
+  background: #010115;
+  min-width: 3px;
+}
+
+#terminal-frame {
+  padding: 7px 0 5px 10px;
+  background: #03031e;
+}
+
+#status {
+  color: #86f8de;
+  padding: 6px 10px;
+}
+
+scrollbar slider {
+  background: #808bff;
+}
+#sessions-scroll,
+#sessions-scroll undershoot,
+#sessions-scroll overshoot,
+#sessions-scroll junction,
+#sessions-scroll scrollbar,
+#sessions-scroll scrollbar * {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: none;
+  padding: 0;
+  margin: 0;
+}
+
+#sessions-scroll scrollbar {
+  min-width: 10px;
+  opacity: 0;
+}
+
+#sessions-scroll scrollbar:hover,
+#sessions-scroll scrollbar.moving,
+#sessions-scroll scrollbar:active {
+  opacity: 1;
+}
+
+#sessions-scroll scrollbar slider {
+  background: #808bff;
+  min-width: 8px;
+  min-height: 32px;
+  border-radius: 0;
+}
+
+#sessions-scroll scrollbar slider:hover,
+#sessions-scroll scrollbar slider:active {
+  background: #ffba59;
+}

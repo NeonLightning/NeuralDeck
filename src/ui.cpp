@@ -113,14 +113,14 @@ namespace {
 void providerControls();
 string tabTitle(providers::Id id);
 void activateProvider(providers::Id target);
-GtkWidget *disconnectButton;
+GtkWidget *disconnectButton, *newButton;
 
 bool confirmDisconnect(GtkWindow *parent, const string &name) {
   auto confirm = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
       GTK_BUTTONS_NONE, "Disconnect %s?", name.c_str());
   gtk_window_set_title(GTK_WINDOW(confirm), "Disconnect terminal");
   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(confirm),
-      "This closes the terminal and can interrupt running tasks or transfers. Saved logins are kept.");
+      "This closes all terminals for this connection, including background tasks and transfers. Saved logins are kept.");
   gtk_dialog_add_buttons(GTK_DIALOG(confirm), "Cancel", GTK_RESPONSE_CANCEL,
                          "Disconnect", GTK_RESPONSE_ACCEPT, nullptr);
   gtk_dialog_set_default_response(GTK_DIALOG(confirm), GTK_RESPONSE_CANCEL);
@@ -134,7 +134,7 @@ bool disconnectTerminal(GtkWindow *parent, providers::Id target) {
   if (!hasConnectionTerminal(target)) return false;
   auto link = direct::links[target];
   string name = tabTitle(target);
-  if (hasLiveTerminal(target) && !confirmDisconnect(parent, name)) return false;
+  if ((hasLiveTerminal(target) || hasConversations(target)) && !confirmDisconnect(parent, name)) return false;
   if (link != direct::links[target]) return false;
   if (link) {
     link->askpass.clear();
@@ -156,6 +156,10 @@ bool disconnectTerminal(GtkWindow *parent, providers::Id target) {
 }
 
 void updateDisconnectButton() {
+  if (newButton) {
+    string prefix = backgroundConversation("") ? "Initial " : "New ";
+    gtk_button_set_label(GTK_BUTTON(newButton), (prefix + providers::name()).c_str());
+  }
   if (!disconnectButton) return;
   scheduleTabs();
   gtk_widget_set_visible(disconnectButton, hasConnectionTerminal(providers::current));
@@ -183,6 +187,8 @@ static bool connectSSH(GtkWindow *parent, providers::Id target, string host, str
     if (changed) discardParked(target);
     switchProvider(target);
     if (!changed && termWidget && g_object_get_data(G_OBJECT(termWidget),"exited")) openLocal();
+  } else if (!changed && termWidget && g_object_get_data(G_OBJECT(termWidget),"exited") && backgroundConversation("")) {
+    openLocal();
   } else if (changed || !termWidget || g_object_get_data(G_OBJECT(termWidget),"exited")) {
     clearSessions();
     openTerminal("", "", "local");
@@ -376,8 +382,8 @@ static void chooseLogin(providers::Id requested = providers::current) {
         (target == providers::SSH && (previousHost != direct::host || previousPort != direct::port || previousPassword != direct::passwordAuth ||
          previousSecret != sshProfiles::secret(config,direct::host,direct::port))) ||
         (target == providers::Native && previousDir != direct::directory);
+    if (changed) discardParked(target);
     if (target != providers::current) {
-      if (changed) discardParked(target);
       switchProvider(target);
     } else {
       clearSessions();
@@ -412,7 +418,7 @@ static void chooseLogin(providers::Id requested = providers::current) {
     string profile = id ? id : "";
     gtk_widget_destroy(d);
     if (!profile.empty() && (response == GTK_RESPONSE_APPLY || response == GTK_RESPONSE_OK))
-      openLocal("", profile, response == GTK_RESPONSE_APPLY);
+      profiles::select(providers::Hermes, profile, response == GTK_RESPONSE_APPLY);
     return;
   }
 }
@@ -852,7 +858,7 @@ static gboolean shortcut(GtkWidget *, GdkEventKey *e, gpointer) {
   return true;
 }
 namespace {
-GtkWidget *newButton, *bashButton, *commandsButton;
+GtkWidget *bashButton, *commandsButton;
 using TabKey = pair<providers::Id, CloudKey>;
 vector<TabKey> tabOrder;
 string cloudLabel(const CloudKey &key) {
@@ -959,8 +965,9 @@ void providerMenu(GtkWidget *anchor, providers::Id service) {
       }
     }
     menuEntry(menu, "New SSH connection…", [] { sshDialog(GTK_WINDOW(win)); });
-  } else if (profiles::supports(service)) {
-    for (const auto &name : profiles::list(service))
+  } else if (profiles::supports(service) || service == providers::Hermes) {
+    bool isHermes = service == providers::Hermes;
+    for (const auto &name : isHermes ? hermes::profiles() : profiles::list(service))
       menuEntry(menu, profiles::title(service, name), [service, name] { profiles::select(service, name); });
     addClose(service);
     for (const auto &[id, name] : profiles::background()) {
@@ -972,24 +979,24 @@ void providerMenu(GtkWidget *anchor, providers::Id service) {
           scheduleTabs();
       });
     }
-    auto remote = service == providers::Gemini ? providers::RemoteGemini : providers::RemoteCopilot;
+    auto remote = isHermes ? providers::RemoteHermes :
+                  service == providers::Gemini ? providers::RemoteGemini : providers::RemoteCopilot;
     addOpenConnection(menu, remote);
     addClose(remote);
     divider(menu);
-    menuEntry(menu, "Add or sign in…", [service] { accountPicker(service); });
-    if (providers::current == service && hasLiveTerminal(service))
-      menuEntry(menu, "Insert /logout", [] {
-        vte_terminal_feed_child(terminal, "/logout", -1);
-        gtk_widget_grab_focus(termWidget);
+    if (isHermes) {
+      menuEntry(menu, "Profiles and sign-in…", [] {
+        resumeProvider(providers::Hermes);
+        chooseLogin(providers::Hermes);
       });
-  } else {
-    addOpenConnection(menu, providers::RemoteHermes);
-    addClose(service);
-    addClose(providers::RemoteHermes);
-    menuEntry(menu, "Profiles and sign-in…", [] {
-      resumeProvider(providers::Hermes);
-      chooseLogin(providers::Hermes);
-    });
+    } else {
+      menuEntry(menu, "Add or sign in…", [service] { accountPicker(service); });
+      if (providers::current == service && hasLiveTerminal(service))
+        menuEntry(menu, "Insert /logout", [] {
+          vte_terminal_feed_child(terminal, "/logout", -1);
+          gtk_widget_grab_focus(termWidget);
+        });
+    }
   }
 
   if (canClose) {
@@ -1025,7 +1032,7 @@ GtkWidget *providerTab(GtkWidget *group, const char *title, providers::Id servic
 
 CloudKey accountKey(providers::Id id) {
   if (id == providers::Cloud) return cloudKey(config);
-  return {"",profiles::selected[id]};
+  return {"",id == providers::Hermes ? hermes::activeProfile() : profiles::selected[id]};
 }
 TabKey currentTab() {
   return {providers::current,accountKey(providers::current)};
@@ -1054,7 +1061,6 @@ void rebuildTabs() {
 void providerControls() {
   updateDisconnectButton();
   scheduleTabs();
-  gtk_button_set_label(GTK_BUTTON(newButton), (string("New ")+providers::name()).c_str());
   bool shell = direct::shell();
   gtk_button_set_label(GTK_BUTTON(bashButton), direct::ssh() ? "Shell" : "Bash");
   gtk_widget_set_visible(bashButton,!providers::local() || (direct::ssh() && !shell));
@@ -1080,7 +1086,7 @@ void switchProvider(){
  auto it = find(tabs.begin(), tabs.end(), currentTab());
  auto target = it == tabs.end() || ++it == tabs.end() ? tabs.front() : *it;
  if (target.first == providers::Cloud) selectCloud(target.second);
- else if (profiles::supports(target.first)) profiles::select(target.first,target.second.second);
+ else if (profiles::supports(target.first) || target.first == providers::Hermes) profiles::select(target.first,target.second.second);
  else switchProvider(target.first);
 }
 void switchProvider(providers::Id target){

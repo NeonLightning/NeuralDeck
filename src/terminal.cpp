@@ -353,6 +353,28 @@ void scrollStep(int step) {
   auto adj = gtk_range_get_adjustment(GTK_RANGE(termScroll));
   gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + step);
 }
+// Reattached full-screen sessions may omit the mouse tracking escape
+// sequence. VTE would then turn wheel motion into prompt history arrows.
+static gboolean pageWheel(GtkWidget *widget, GdkEventScroll *event, gpointer) {
+  if ((widget != termScroll && widget != termWidget) || !paging())
+    return FALSE;
+  if (widget == termWidget && (event->state & gtk_accelerator_get_default_mod_mask()))
+    return FALSE;
+  if (event->direction == GDK_SCROLL_SMOOTH) {
+    static double distance = 0;
+    if (event->is_stop) {
+      distance = 0;
+      return TRUE;
+    }
+    distance += event->delta_y;
+    if (abs(distance) < 1) return TRUE;
+    pageBy(distance < 0 ? -1 : 1);
+    distance = 0;
+  } else if (event->direction == GDK_SCROLL_UP || event->direction == GDK_SCROLL_DOWN)
+    pageBy(event->direction == GDK_SCROLL_UP ? -1 : 1);
+  else return FALSE;
+  return TRUE;
+}
 void initPaging() {
   pages = gtk_adjustment_new(8, 0, 9, 1, 1, 1);
   g_object_set_data_full(G_OBJECT(termScroll), "pages",
@@ -381,21 +403,7 @@ void initPaging() {
           scheduleSample();
         }
       }), nullptr);
-  g_signal_connect(termScroll, "scroll-event",
-      G_CALLBACK(+[](GtkWidget *, GdkEventScroll *e, gpointer) -> gboolean {
-        if (!paging())
-          return FALSE;
-        if (e->direction == GDK_SCROLL_SMOOTH) {
-          static double distance = 0;
-          distance += e->delta_y;
-          if (abs(distance) < 1)
-            return TRUE;
-          pageBy(distance < 0 ? -1 : 1);
-          distance = 0;
-        } else if (e->direction == GDK_SCROLL_UP || e->direction == GDK_SCROLL_DOWN)
-          pageBy(e->direction == GDK_SCROLL_UP ? -1 : 1);
-        return TRUE;
-      }), nullptr);
+  g_signal_connect(termScroll, "scroll-event", G_CALLBACK(pageWheel), nullptr);
 }
 
 bool hasLiveTerminal(providers::Id target) {
@@ -417,9 +425,67 @@ providers::Id previousTerminal() {
   return providers::Count;
 }
 
+namespace {
+struct ConversationView {
+  GtkWidget *widget;
+  transcript::Position scroll;
+};
+using Conversations = map<string, ConversationView>;
+Conversations conversations[providers::Count];
+
+bool reusable(GtkWidget *widget) {
+  return widget && !exited(widget) &&
+         !g_object_get_data(G_OBJECT(widget), "disconnected");
+}
+
+void destroyConversations(Conversations &views) {
+  for (auto &[id, view] : views) destroyTerminalWidget(view.widget);
+  views.clear();
+}
+
+void clearConversations(providers::Id target) {
+  destroyConversations(conversations[target]);
+}
+}
+
+bool backgroundConversation(const string &id) {
+  auto &views = conversations[providers::current];
+  auto it = views.find(id);
+  return it != views.end() && reusable(it->second.widget);
+}
+
+bool hasConversations(providers::Id target) {
+  for (auto &[id, view] : conversations[target])
+    if (reusable(view.widget)) return true;
+  return false;
+}
+
+void closeConversation(const string &id) {
+  if (id.empty() || !backgroundConversation(id)) return;
+  auto target = providers::current;
+  auto link = direct::connection();
+  auto d = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
+      GTK_BUTTONS_OK_CANCEL, "Close this background terminal? Running work may stop.");
+  gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_CANCEL);
+  decorate(d);
+  auto result = gtk_dialog_run(GTK_DIALOG(d));
+  gtk_widget_destroy(d);
+  if (result == GTK_RESPONSE_OK && target == providers::current && link == direct::connection())
+    if (auto node = conversations[target].extract(id); node)
+      destroyTerminalWidget(node.mapped().widget);
+}
+
 void discardParked(providers::Id target) {
+  clearConversations(target);
   if (parked[target]) destroyTerminalWidget(exchange(parked[target], nullptr));
 }
+namespace {
+const char *agentActivity() {
+  if (direct::enabled()) return direct::activity();
+  return providers::gemini() ? "GEMINI" : providers::copilot() ? "COPILOT" : "HERMES";
+}
+}
+
 void toggleTerminal(providers::Id target) {
   erase(recentTabs, providers::current);
   if (hasLiveTerminal(providers::current))
@@ -457,7 +523,7 @@ void toggleTerminal(providers::Id target) {
     setActivity("EXITED");
   } else if (providers::local()) {
     if (direct::ssh()) status(string(providers::name()) + " · SSH · " + direct::destination());
-    setActivity(direct::enabled()?direct::activity():providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    setActivity(agentActivity());
   } else {
     connected = cloudConnected;
     setActivity(cloudState);
@@ -469,6 +535,7 @@ void toggleTerminal(providers::Id target) {
 namespace profiles {
 struct SavedTab {
   GtkWidget *widget;
+  Conversations sessions;
   transcript::Position scroll;
 };
 static map<Key,SavedTab> savedTabs;
@@ -480,15 +547,22 @@ vector<Key> background() {
 bool close(const Key &key) {
   auto node = savedTabs.extract(key);
   if (!node) return false;
+  destroyConversations(node.mapped().sessions);
   destroyTerminalWidget(node.mapped().widget);
   return true;
 }
 void select(providers::Id id, const string &name, bool signIn) {
-  if (!supports(id)) return;
-  directory(id,name);
+  if (id == providers::Hermes) {
+    auto names = hermes::profiles();
+    if (find(names.begin(), names.end(), name) == names.end()) return;
+  } else {
+    if (!supports(id)) return;
+    directory(id,name);
+  }
   const bool active = id == providers::current;
   auto &slot = active ? termWidget : parked[id];
-  bool changed = selected[id] != name;
+  string previousName = id == providers::Hermes ? hermes::activeProfile() : selected[id];
+  bool changed = previousName != name;
   if (changed) {
     if (active) {
       ++clipboard::generation;
@@ -503,13 +577,17 @@ void select(providers::Id id, const string &name, bool signIn) {
       if (g_object_get_data(G_OBJECT(previous),"offline")) destroyTerminalWidget(previous);
       else {
         gtk_widget_hide(previous);
-        savedTabs.emplace(Key{id,selected[id]},SavedTab{previous,move(positions[id])});
+        savedTabs.emplace(Key{id,previousName},
+                          SavedTab{previous,exchange(conversations[id], {}),move(positions[id])});
       }
     }
-    selected[id] = name;
+    clearConversations(id);
+    if (id == providers::Hermes) hermes::profile = name;
+    else selected[id] = name;
     positions[id] = {};
     if (auto node = savedTabs.extract(Key{id,name}); node) {
       slot = node.mapped().widget;
+      conversations[id] = move(node.mapped().sessions);
       positions[id] = move(node.mapped().scroll);
     }
     if (active && slot) {
@@ -519,7 +597,7 @@ void select(providers::Id id, const string &name, bool signIn) {
       applyTheme();
       gtk_widget_show(slot);
       gtk_widget_grab_focus(slot);
-      setActivity(exited(slot) ? "EXITED" : id == providers::Gemini ? "GEMINI" : "COPILOT");
+      setActivity(exited(slot) ? "EXITED" : agentActivity());
       highlightSession();
     }
   }
@@ -542,6 +620,7 @@ struct CloudView {
   string session;
   bool connected;
   string state;
+  Conversations sessions;
 };
 map<CloudKey, CloudView> backgroundCloud;
 }
@@ -556,6 +635,7 @@ bool closeBackground(const CloudKey &key) {
   auto it = backgroundCloud.find(key);
   if (it == backgroundCloud.end()) return false;
   auto widget = it->second.widget;
+  destroyConversations(it->second.sessions);
   backgroundCloud.erase(it);
   destroyTerminalWidget(widget);
   return true;
@@ -577,15 +657,18 @@ void changeCloudView(const CloudKey &old, bool keep) {
     auto w = exchange(slot, nullptr);
     if (keep && !old.first.empty() && !g_object_get_data(G_OBJECT(w), "offline")) {
       gtk_widget_hide(w);
-      backgroundCloud.emplace(old, CloudView{w, cloudSession, cloudConnected, cloudState});
+      backgroundCloud.emplace(old, CloudView{w, cloudSession, cloudConnected, cloudState,
+                                           exchange(conversations[providers::Cloud], {})});
     } else destroyTerminalWidget(w);
   }
+  clearConversations(providers::Cloud);
   cloudSession.clear();
   cloudConnected = false;
   cloudState.clear();
   if (auto node = backgroundCloud.extract(cloudKey(config)); node) {
     auto &view = node.mapped();
     slot = view.widget;
+    conversations[providers::Cloud] = move(view.sessions);
     cloudSession = view.session;
     cloudConnected = view.connected;
     cloudState = view.state;
@@ -611,12 +694,12 @@ providers::Id parkedProvider() {
 
 bool confirmReplacement(GtkWindow *parent, providers::Id target) {
   auto widget = providers::current == target ? termWidget : parked[target];
-  if (!widget || exited(widget)) return true;
+  if ((!widget || exited(widget)) && !hasConversations(target)) return true;
   auto d = gtk_message_dialog_new(parent, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
       GTK_BUTTONS_NONE, "Replace the running %s terminal?",
       direct::ssh(target) ? "SSH" : "local Codex");
   gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
-      "Changing this connection can interrupt a running task.");
+      "Changing this connection closes its terminals, including background tasks.");
   gtk_dialog_add_buttons(GTK_DIALOG(d), "Cancel", GTK_RESPONSE_CANCEL, "Replace", GTK_RESPONSE_ACCEPT, nullptr);
   gtk_dialog_set_default_response(GTK_DIALOG(d), GTK_RESPONSE_CANCEL);
   decorate(d);
@@ -626,6 +709,7 @@ bool confirmReplacement(GtkWindow *parent, providers::Id target) {
 }
 
 void dropCloudTerminal() {
+  clearConversations(providers::Cloud);
   if (providers::local() && parked[providers::Cloud]) {
     destroyTerminalWidget(parked[providers::Cloud]);
     parked[providers::Cloud]=nullptr;
@@ -634,12 +718,71 @@ void dropCloudTerminal() {
   }
 }
 
-bool focusCloudSession(const string &id) {
-  if (providers::local() || id.empty() || id != cloudSession || !termWidget ||
-      exited(termWidget) || g_object_get_data(G_OBJECT(termWidget), "disconnected"))
-    return false;
+namespace {
+// Only named conversations can be matched reliably by sidebar ID. SSH also
+// keeps its initial PTY because it owns the authenticated control socket.
+void parkConversation() {
+  auto &views = conversations[providers::current];
+  erase_if(views, [](const auto &entry) {
+    if (reusable(entry.second.widget)) return false;
+    destroyTerminalWidget(entry.second.widget);
+    return true;
+  });
+  if (!termWidget) return;
+  auto key = static_cast<const char *>(g_object_get_data(G_OBJECT(termWidget), "active-session-id"));
+  bool keep = reusable(termWidget) && (key || direct::ssh());
+  ++clipboard::generation;
+  resetActivity();
+  dragging = false;
+  auto old = exchange(termWidget, nullptr);
+  terminal = nullptr;
+  if (keep) {
+    gtk_widget_hide(old);
+    views.emplace(key ? key : "", ConversationView{old, position()});
+  } else destroyTerminalWidget(old);
+}
+
+bool restoreConversation(const string &id) {
+  if (!backgroundConversation(id)) return false;
+  parkConversation();
+  auto next = conversations[providers::current].extract(id);
+  termWidget = next.mapped().widget;
+  terminal = VTE_TERMINAL(termWidget);
+  position() = next.mapped().scroll;
+  bindScroll();
+  resetFiles();
+  applyTheme();
+  gtk_widget_show(termWidget);
   gtk_widget_grab_focus(termWidget);
+  highlightSession();
+  if (!providers::local()) {
+    cloudSession = id;
+    auto state = static_cast<const char *>(g_object_get_data(G_OBJECT(termWidget), "bridge-state"));
+    connected = !state || string_view(state) == "READY";
+    setActivity(connected ? "READY" : state);
+    if (connected) {
+      viewSession(id);
+      pendingActivity = g_timeout_add(150, activity, nullptr);
+    }
+    auto path = static_cast<const char *>(g_object_get_data(G_OBJECT(termWidget), "session-path"));
+    status(path ? path : "");
+  } else {
+    setActivity(agentActivity());
+    status(string(providers::name()) + (direct::ssh() ? " · SSH · " + direct::destination() : " · local"));
+  }
+  updateDisconnectButton();
   return true;
+}
+}
+
+bool focusCloudSession(const string &id) {
+  if (providers::local() || id.empty()) return false;
+  if (id == cloudSession && reusable(termWidget)) {
+    gtk_widget_grab_focus(termWidget);
+    return true;
+  }
+  // Hit the live terminal before requesting project details from CloudCLI.
+  return restoreConversation(id);
 }
 
 void openLocal(string sid, string profile, bool setup) {
@@ -663,11 +806,24 @@ void openLocal(string sid, string profile, bool setup) {
       return;
     }
   }
-  if (sid.empty() && termWidget && !exited(termWidget)) {
+  if (!setup && profile.empty() && !direct::signingIn && !direct::shell()) {
+    if (restoreConversation(sid)) return;
+    auto link = direct::connection();
+    bool localNew = !direct::ssh() && sid.empty() && termWidget &&
+                    g_object_get_data(G_OBJECT(termWidget), "active-session-id");
+    if (localNew || (!sid.empty() && (!direct::ssh() || (link && access(link->socket.c_str(), F_OK) == 0)))) {
+      parkConversation();
+      if (localNew) {
+        openTerminal("", "", "local");
+        return;
+      }
+    }
+  }
+  if (sid.empty() && termWidget && (!exited(termWidget) || hasConversations(providers::current))) {
     auto dialog = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL,
         GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "Replace the running %s terminal?",providers::name());
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
-        "This closes the current local terminal and can interrupt a running task.");
+        "This replaces the current terminal. Running tasks may stop.");
     gtk_dialog_add_buttons(GTK_DIALOG(dialog), "Cancel", GTK_RESPONSE_CANCEL,
         "Replace", GTK_RESPONSE_ACCEPT, nullptr);
     gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
@@ -688,6 +844,9 @@ void openLocal(string sid, string profile, bool setup) {
 
 void openTerminal(string path, string sid, string mode) {
   if (mode != "local" && focusCloudSession(sid)) return;
+  if (!providers::local() && mode != "offline") parkConversation();
+  if (mode == "offline" || (direct::ssh() && (sid.empty() || termWidget)))
+    clearConversations(providers::current);
   ++clipboard::generation;
   resetActivity();
   if (!providers::local())
@@ -729,6 +888,8 @@ void openTerminal(string path, string sid, string mode) {
             position().request(key->keyval == GDK_KEY_Page_Up ? -1 : 1);
           return FALSE;
         }), nullptr);
+    if (!providers::copilot())
+      g_signal_connect(termWidget, "scroll-event", G_CALLBACK(pageWheel), nullptr);
     g_object_set_data(G_OBJECT(termWidget), "page-keys", GINT_TO_POINTER(1));
     auto adj = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(terminal));
     g_signal_connect_object(adj, "changed",
@@ -759,6 +920,9 @@ void openTerminal(string path, string sid, string mode) {
     if (!t)
       return;
     string title = t, prefix = "NeuralDeck · ";
+    if (title.starts_with(prefix))
+      g_object_set_data_full(G_OBJECT(current), "bridge-state",
+                             g_strdup(title.c_str() + prefix.size()), g_free);
     if (title.starts_with(prefix))
       g_object_set_data(G_OBJECT(current), "disconnected",
                         GINT_TO_POINTER(title == prefix + "DISCONNECTED"));
@@ -817,7 +981,7 @@ void openTerminal(string path, string sid, string mode) {
                        setActivity("EXITED");
                        status("Shell exited");
                        if (direct::ssh()) {
-                         clearSessions();
+                         if (!hasConversations(providers::current)) clearSessions();
                          auto link = direct::connection();
                          if (link && link->password) {
                            link->askpass.clear();
@@ -849,7 +1013,7 @@ void openTerminal(string path, string sid, string mode) {
   updateDisconnectButton();
   if (mode == "local") {
     if (direct::ssh()) status(string(providers::name()) + " · SSH · " + direct::destination());
-    setActivity(direct::enabled()?direct::activity():providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
+    setActivity(agentActivity());
     if (direct::ssh()) bindPointer(termWidget, -1);
     hermes::spawn(terminal, sid);
     scheduleTabs();
