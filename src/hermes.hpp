@@ -3,11 +3,12 @@
 #include "gemini.hpp"
 #include "hermes_data.hpp"
 #include "client.hpp"
+#include "account_profiles.hpp"
 #include "codex_linux.hpp"
 
 namespace gemini {
 string executable();
-vector<J> sessions();
+vector<J> sessions(const string &profile);
 }
 namespace hermes {
 

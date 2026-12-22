@@ -100,6 +100,7 @@ void showLocation(const Location &loc) {
   gtk_widget_set_tooltip_text(location, title.c_str());
 }
 void perform(Location loc, Op op = Op::List, Entry e = {}, string name = {}) {
+  if (disconnectedTerminal()) return;
   auto gen = ++generation, login = account;
   int index = 0;
   GtkTreeIter cursor;
@@ -467,6 +468,12 @@ void resetFiles() {
   contents = {};
   auto loc = start();
   showLocation(loc);
+  if (disconnectedTerminal()) {
+    busy = false;
+    gtk_widget_set_sensitive(tools, false);
+    message("Disconnected");
+    return;
+  }
   if (direct::ssh() && !loc.id.empty() && access(loc.id.c_str(), F_OK) != 0) {
     // The PTY can be visible before interactive SSH authentication finishes.
     busy = false;

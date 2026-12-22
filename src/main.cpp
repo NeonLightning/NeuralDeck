@@ -112,7 +112,7 @@ bool login(bool allowLocal) {
     gtk_entry_set_text(GTK_ENTRY(user), str(config, "username").c_str());
   }
   if (win)
-    pack(b, label("Switching accounts replaces the CloudCLI terminal."));
+    pack(b, label("Open accounts stay in separate tabs."));
   gtk_label_set_max_width_chars(GTK_LABEL(err), 44);
   gtk_label_set_line_wrap(GTK_LABEL(err), true);
   pack(codexPage, err);
@@ -271,6 +271,9 @@ bool login(bool allowLocal) {
         int index = i - (str(config, "auth_token").empty() ? 0 : 1);
         if (index < 0)
           continue;
+        auto open = openAccounts();
+        if (find(open.begin(), open.end(), cloudKey(saved[i])) != open.end())
+          throw runtime_error("Close this account tab before forgetting its login.");
         auto old = config;
         config.at("saved_logins").erase(size_t(index));
         try {
@@ -440,8 +443,12 @@ int main(int argc, char **argv) {
     soup_session_set_timeout(http, 20);
     soup_session_set_user_agent(http, "Mozilla/5.0 (X11; Linux x86_64; "
                                       "rv:145.0) Gecko/20100101 Firefox/145.0");
-    if (argc == 5 && string(argv[1]) == "--shell")
+    if (argc == 5 && string(argv[1]) == "--shell") {
+      if (auto expected = getenv("NEURALDECK_EXPECTED_ACCOUNT");
+          expected && J(cloudKey(config)).dump() != expected)
+        throw runtime_error("Account changed during launch. Reopen this terminal.");
       return shell(argc, argv);
+    }
     auto fonts = homeDir / "themes/fonts";
     if (fs::exists(fonts))
       FcConfigAppFontAddDir(nullptr, (const FcChar8 *)fonts.c_str());

@@ -77,6 +77,13 @@ inline GtkWidget *sshPasswordOption(GtkWidget *box, bool enabled) {
 }
 bool sshDialog(GtkWindow *parent);
 void switchProvider();
+bool hasLiveTerminal(providers::Id target);
+bool hasConnectionTerminal(providers::Id target);
+providers::Id previousTerminal();
+inline bool disconnectedTerminal() {
+  return termWidget && g_object_get_data(G_OBJECT(termWidget), "offline");
+}
+void updateDisconnectButton();
 void discardParked(providers::Id target);
 void toggleTerminal(providers::Id target);
 void switchProvider(providers::Id target);
@@ -100,3 +107,10 @@ inline GtkWidget *activityLabel = nullptr;
 void resetFiles();
 bool filesKey(GdkEventKey *e);
 void filePanel(GtkWidget *deck, GtkWidget *viewport, GtkWidget *footer);
+
+using CloudKey = pair<string, string>;
+inline CloudKey cloudKey(const J &row) { return {str(row,"url"), str(row,"username")}; }
+vector<CloudKey> openAccounts();
+bool closeBackground(const CloudKey &key);
+void changeCloudView(const CloudKey &old, bool keep);
+void scheduleTabs();

@@ -3,6 +3,34 @@
 #include "unread.hpp"
 namespace {
 vector<J> sessions;
+GtkWidget *restoreSSH;
+constexpr auto hiddenKey = "hidden_ssh_sessions";
+string sshScope() {
+  if (providers::current != providers::SSH) return {};
+  auto link = direct::connection();
+  return link ? J::array({link->destination, link->service}).dump() : string{};
+}
+void changeVisibility(string id) {
+  auto scope = sshScope();
+  if (scope.empty()) return;
+  auto old = config;
+  try {
+    if (id.empty()) {
+      if (!config.contains(hiddenKey)) return;
+      config.at(hiddenKey).erase(scope);
+    } else {
+      config[hiddenKey][scope][id] = true;
+    }
+    save();
+  } catch (const exception &e) {
+    config = move(old);
+    status(e.what());
+    return;
+  }
+  showRows();
+  status(id.empty() ? "SSH sessions restored" :
+         "Removed from this list. Remote history is unchanged.");
+}
 string base = "/api/providers/sessions/";
 string titleOf(const J &row) {
   auto title = str(row, "sessionTitle");
@@ -101,14 +129,78 @@ void command(J row, string op, shared_ptr<direct::Connection> ssh = {}) {
         nullptr, reload);
 }
 } // namespace
+static bool viewingArchive = false;
+static GtkWidget *archiveSwitch;
+static string displayedSession();
+static bool codexList() {
+  return providers::current == providers::Native || providers::current == providers::SSH;
+}
+
+static void sessionAction(const J &row, string op, providers::Id target,
+                          shared_ptr<direct::Connection> link, bool archived) {
+  auto current = [=] {
+    return providers::current == target && viewingArchive == archived &&
+           (target == providers::Native ||
+            (target == providers::SSH && link && direct::connection() == link));
+  };
+  auto id = str(row, "sessionId");
+  if (!current() || !direct::validId(id)) return;
+  if (id == displayedSession() && op != "unarchive") {
+    status("Switch away from the running session first.");
+    return;
+  }
+  string action = op == "delete" ? "Delete permanently" :
+                  op == "archive" ? "Archive session" : "Restore session";
+  string location = link ? link->destination + (link->service.empty() ? "" : ":" + link->service)
+                         : "This computer";
+  auto dialog = gtk_message_dialog_new(GTK_WINDOW(win), GTK_DIALOG_MODAL,
+      op == "delete" ? GTK_MESSAGE_WARNING : GTK_MESSAGE_QUESTION,
+      GTK_BUTTONS_NONE, "%s?", action.c_str());
+  string details = titleOf(row) + "\n" + location + "\n" + id;
+  if (op == "delete")
+    details += "\n\nCodex will permanently delete this conversation and its history. "
+               "This cannot be undone. Close it in other terminals first.";
+  gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", details.c_str());
+  gtk_dialog_add_buttons(GTK_DIALOG(dialog), "Cancel", GTK_RESPONSE_CANCEL,
+                         action.c_str(), GTK_RESPONSE_ACCEPT, nullptr);
+  gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+  decorate(dialog);
+  auto answer = gtk_dialog_run(GTK_DIALOG(dialog));
+  gtk_widget_destroy(dialog);
+  if (answer != GTK_RESPONSE_ACCEPT || !current() ||
+      (op != "unarchive" && id == displayedSession())) return;
+  auto exe = link ? string{} : direct::executable(false);
+  status("Updating Codex session…");
+  thread([=] {
+    bool ok = false;
+    try {
+      direct::mutateCodexSession(link, exe, op, id);
+      ok = true;
+    } catch (const exception &) {}
+    auto done = new Action([=] {
+      if (!current()) return;
+      refresh();
+      status(ok ? (op == "delete" ? "Session deleted" :
+                   op == "archive" ? "Session archived" : "Session restored")
+                : "Could not confirm change. Refresh and check Codex CLI support on the target.");
+    });
+    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, [](gpointer data) -> gboolean {
+      (*static_cast<Action *>(data))();
+      return G_SOURCE_REMOVE;
+    }, done, [](gpointer data) { delete static_cast<Action *>(data); });
+  }).detach();
+}
+
 void clearSessions() {
+  viewingArchive = false;
   ++openRequest;
   sessionRefresh::pending.reset();
   sessions.clear();
   showRows();
 }
 static void reloadSessions(bool automatic) {
-  if (direct::shell()) return;
+  if (direct::shell() || disconnectedTerminal() ||
+      (direct::ssh() && termWidget && !hasLiveTerminal(providers::current))) return;
   auto load = sessionRefresh::begin([automatic](vector<J> next) {
     if (!providers::local() && unread::initialize(config))
       savePreferences();
@@ -123,10 +215,10 @@ static void reloadSessions(bool automatic) {
     try {
       bool google = providers::gemini();
       bool native = direct::enabled();
-      auto read = [google, native, remote = direct::ssh(), link = direct::connection(), target = providers::current,
-                   github = providers::copilot(), profile = google || native ? string{} : hermes::activeProfile()] {
-        if (native) return direct::history(remote, link, target);
-        if (google) return gemini::sessions();
+      auto read = [google, native, archives = viewingArchive && codexList(), remote = direct::ssh(), link = direct::connection(), target = providers::current,
+                   github = providers::copilot(), profile = native ? string{} : profiles::supports(providers::current) ? profiles::selected[providers::current] : hermes::activeProfile()] {
+        if (native) return direct::history(remote, link, target, archives);
+        if (google) return gemini::sessions(profile);
         return hermes::sessions(github, profile);
       };
       if (!automatic && !google && !native) return load->publish(read());
@@ -169,12 +261,29 @@ void sessionMenu(GtkListBoxRow *row, GdkEvent *event) {
   auto m = gtk_menu_new();
   if (providers::local()) {
     auto id = str(r, "sessionId");
-    menuEntry(m, string("Resume in ")+providers::name(), [id] { openLocal(id); });
-    if (providers::current == providers::SSH && direct::connection())
+    if (codexList() && str(r,"provider") == providers::key() && direct::validId(id)) {
+      auto add = [m, r, target = providers::current, link = direct::connection(),
+                  archived = viewingArchive](string label, string op) {
+        menuEntry(m, label, [=] { sessionAction(r, op, target, link, archived); });
+      };
+      if (viewingArchive) add("Restore session", "unarchive");
+      else add("Archive session", "archive");
+      add("Delete permanently…", "delete");
+    }
+    if (!viewingArchive)
+      menuEntry(m, string("Resume in ")+providers::name(), [id] { openLocal(id); });
+    if (!viewingArchive && providers::current == providers::SSH && direct::connection() &&
+        str(r, "provider") == providers::key()) {
+      menuEntry(m, "Remove from list", [id, link = direct::connection()] {
+        if (providers::current == providers::SSH && direct::connection() == link &&
+            direct::validId(id))
+          changeVisibility(id);
+      });
       menuEntry(m, "Rename session", [r, link = direct::connection()] {
         if (providers::current == providers::SSH && direct::connection() == link)
           command(r, "Rename", link);
       });
+    }
     menuEntry(m, string("Copy ")+providers::name()+" session ID", [id] { copyText(id); });
     popup(m, event, GTK_WIDGET(row));
     return;
@@ -256,6 +365,11 @@ void highlightSession() {
 }
 
 void showRows() {
+  if (!listing) return;
+  if (!codexList()) viewingArchive = false;
+  gtk_widget_set_visible(archiveSwitch, codexList());
+  gtk_button_set_label(GTK_BUTTON(archiveSwitch),
+                       viewingArchive ? "Archived · Back to sessions" : "View archived sessions");
   auto list = GTK_LIST_BOX(listing);
   auto selected = gtk_list_box_get_selected_row(list);
   bool focused = selected && gtk_widget_has_focus(GTK_WIDGET(selected));
@@ -269,7 +383,13 @@ void showRows() {
     gtk_widget_destroy(GTK_WIDGET(it->data));
   g_list_free(kids);
   int idx = 0;
+  auto scope = sshScope();
+  const J *hidden = nullptr;
+  if (!viewingArchive && !scope.empty() && config.contains(hiddenKey) && config.at(hiddenKey).contains(scope))
+    hidden = &config.at(hiddenKey).at(scope);
+  gtk_widget_set_visible(restoreSSH, hidden && !hidden->empty());
   for (auto &r : sessions) {
+    if (hidden && hidden->contains(str(r, "sessionId"))) continue;
     auto row = gtk_list_box_row_new();
     if (!selectedId.empty() && selectedId == str(r, "sessionId"))
       restore = GTK_LIST_BOX_ROW(row);
@@ -322,6 +442,23 @@ void showRows() {
   if (adjustment) gtk_adjustment_set_value(adjustment, scroll);
 }
 void bindSessions() {
+  action(listing, "destroy", [] { listing = nullptr; });
+  archiveSwitch = button(sidebar, "View archived sessions", [] {
+    if (!codexList()) return;
+    viewingArchive = !viewingArchive;
+    sessionRefresh::pending.reset();
+    sessions.clear();
+    gtk_entry_set_text(GTK_ENTRY(searchBox), "");
+    showRows();
+    refresh();
+  });
+  gtk_widget_set_no_show_all(archiveSwitch, true);
+  gtk_widget_set_visible(archiveSwitch, codexList());
+  restoreSSH = button(sidebar, "Restore removed SSH sessions", [] {
+    changeVisibility({});
+  });
+  gtk_widget_set_no_show_all(restoreSSH, true);
+  gtk_widget_hide(restoreSSH);
   gtk_list_box_set_filter_func(
       GTK_LIST_BOX(listing),
       [](GtkListBoxRow *r, gpointer) -> gboolean {
@@ -336,6 +473,7 @@ void bindSessions() {
   });
   g_signal_connect(listing, "row-activated",
                    G_CALLBACK(+[](GtkListBox *, GtkListBoxRow *r, gpointer) {
+                     if (viewingArchive) { sessionMenu(r, nullptr); return; }
                      auto id = str(item(r), "sessionId");
                      if (str(item(r), "provider") != providers::key())
                        return;

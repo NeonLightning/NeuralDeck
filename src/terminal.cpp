@@ -243,6 +243,7 @@ gboolean activity(gpointer) {
 } // namespace
 namespace {
 GtkWidget *parked[providers::Count]{};
+vector<providers::Id> recentTabs;
 string cloudSession;
 bool cloudConnected = false;
 string cloudState;
@@ -397,10 +398,32 @@ void initPaging() {
       }), nullptr);
 }
 
+bool hasLiveTerminal(providers::Id target) {
+  auto widget = target == providers::current ? termWidget : parked[target];
+  return widget && !exited(widget);
+}
+
+// An exited terminal still holds the failure message until dismissed.
+bool hasConnectionTerminal(providers::Id target) {
+  auto widget = target == providers::current ? termWidget : parked[target];
+  return widget && !g_object_get_data(G_OBJECT(widget), "offline");
+}
+
+providers::Id previousTerminal() {
+  for (auto id : recentTabs)
+    if (id != providers::current && hasLiveTerminal(id) &&
+        !g_object_get_data(G_OBJECT(parked[id]), "disconnected"))
+      return id;
+  return providers::Count;
+}
+
 void discardParked(providers::Id target) {
   if (parked[target]) destroyTerminalWidget(exchange(parked[target], nullptr));
 }
 void toggleTerminal(providers::Id target) {
+  erase(recentTabs, providers::current);
+  if (hasLiveTerminal(providers::current))
+    recentTabs.insert(recentTabs.begin(), providers::current);
   ++clipboard::generation;
   if (!providers::local()) {
     cloudConnected = connected;
@@ -410,6 +433,10 @@ void toggleTerminal(providers::Id target) {
   if (termWidget)
     gtk_widget_hide(termWidget);
   dragging = false;
+  if (disconnectedTerminal()) {
+    terminal = nullptr;
+    destroyTerminalWidget(exchange(termWidget, nullptr));
+  }
   parked[providers::current]=termWidget;
   termWidget=exchange(parked[target],nullptr);
   terminal = termWidget ? VTE_TERMINAL(termWidget) : nullptr;
@@ -437,6 +464,143 @@ void toggleTerminal(providers::Id target) {
     if (connected)
       viewSession(cloudSession);
   }
+}
+
+namespace profiles {
+struct SavedTab {
+  GtkWidget *widget;
+  transcript::Position scroll;
+};
+static map<Key,SavedTab> savedTabs;
+vector<Key> background() {
+  vector<Key> result;
+  for (auto &[key,tab] : savedTabs) result.push_back(key);
+  return result;
+}
+bool close(const Key &key) {
+  auto node = savedTabs.extract(key);
+  if (!node) return false;
+  destroyTerminalWidget(node.mapped().widget);
+  return true;
+}
+void select(providers::Id id, const string &name, bool signIn) {
+  if (!supports(id)) return;
+  directory(id,name);
+  const bool active = id == providers::current;
+  auto &slot = active ? termWidget : parked[id];
+  bool changed = selected[id] != name;
+  if (changed) {
+    if (active) {
+      ++clipboard::generation;
+      clearSessions();
+      gtk_entry_set_text(GTK_ENTRY(searchBox),"");
+      resetActivity();
+      terminal = nullptr;
+      dragging = false;
+    }
+    if (slot) {
+      auto previous = exchange(slot,nullptr);
+      if (g_object_get_data(G_OBJECT(previous),"offline")) destroyTerminalWidget(previous);
+      else {
+        gtk_widget_hide(previous);
+        savedTabs.emplace(Key{id,selected[id]},SavedTab{previous,move(positions[id])});
+      }
+    }
+    selected[id] = name;
+    positions[id] = {};
+    if (auto node = savedTabs.extract(Key{id,name}); node) {
+      slot = node.mapped().widget;
+      positions[id] = move(node.mapped().scroll);
+    }
+    if (active && slot) {
+      terminal = VTE_TERMINAL(slot);
+      bindScroll();
+      resetFiles();
+      applyTheme();
+      gtk_widget_show(slot);
+      gtk_widget_grab_focus(slot);
+      setActivity(exited(slot) ? "EXITED" : id == providers::Gemini ? "GEMINI" : "COPILOT");
+      highlightSession();
+    }
+  }
+  bool existing = slot != nullptr;
+  if (!active) {
+    if (!existing) hermes::setup = signIn;
+    switchProvider(id);
+  } else if (!existing) openLocal("", "", signIn);
+  if (existing && (signIn || !hasLiveTerminal(id))) openLocal("", "", signIn);
+  if (termWidget) gtk_widget_grab_focus(termWidget);
+  if (active && changed) refresh();
+  status(title(id,name));
+  updateDisconnectButton();
+}
+}
+
+namespace {
+struct CloudView {
+  GtkWidget *widget;
+  string session;
+  bool connected;
+  string state;
+};
+map<CloudKey, CloudView> backgroundCloud;
+}
+
+vector<CloudKey> openAccounts() {
+  vector<CloudKey> keys;
+  for (const auto &[key, view] : backgroundCloud) keys.push_back(key);
+  return keys;
+}
+
+bool closeBackground(const CloudKey &key) {
+  auto it = backgroundCloud.find(key);
+  if (it == backgroundCloud.end()) return false;
+  auto widget = it->second.widget;
+  backgroundCloud.erase(it);
+  destroyTerminalWidget(widget);
+  return true;
+}
+
+// The credential store stays authoritative. Only live terminal state is parked.
+void changeCloudView(const CloudKey &old, bool keep) {
+  bool visible = !providers::local();
+  auto &slot = visible ? termWidget : parked[providers::Cloud];
+  if (visible) {
+    ++clipboard::generation;
+    cloudConnected = connected;
+    cloudState = gtk_label_get_text(GTK_LABEL(activityLabel));
+    resetActivity();
+    terminal = nullptr;
+    dragging = false;
+  }
+  if (slot) {
+    auto w = exchange(slot, nullptr);
+    if (keep && !old.first.empty() && !g_object_get_data(G_OBJECT(w), "offline")) {
+      gtk_widget_hide(w);
+      backgroundCloud.emplace(old, CloudView{w, cloudSession, cloudConnected, cloudState});
+    } else destroyTerminalWidget(w);
+  }
+  cloudSession.clear();
+  cloudConnected = false;
+  cloudState.clear();
+  if (auto node = backgroundCloud.extract(cloudKey(config)); node) {
+    auto &view = node.mapped();
+    slot = view.widget;
+    cloudSession = view.session;
+    cloudConnected = view.connected;
+    cloudState = view.state;
+  }
+  if (!visible) return;
+  if (!slot) return openTerminal(project(), "", "bash");
+  terminal = VTE_TERMINAL(slot);
+  bindScroll();
+  resetFiles();
+  applyTheme();
+  gtk_widget_show(slot);
+  gtk_widget_grab_focus(slot);
+  connected = cloudConnected && !exited(slot);
+  setActivity(exited(slot) ? "EXITED" : cloudState);
+  if (connected) viewSession(cloudSession);
 }
 
 providers::Id parkedProvider() {
@@ -479,6 +643,10 @@ bool focusCloudSession(const string &id) {
 }
 
 void openLocal(string sid, string profile, bool setup) {
+  if (direct::ssh() && disconnectedTerminal() && !direct::connection()) {
+    sshDialog(GTK_WINDOW(win));
+    return;
+  }
   if (!setup && !sid.empty() && termWidget && !exited(termWidget)) {
     auto pid = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(termWidget), "local-pid"));
     auto launched = static_cast<const char *>(
@@ -522,7 +690,7 @@ void openTerminal(string path, string sid, string mode) {
   if (mode != "local" && focusCloudSession(sid)) return;
   ++clipboard::generation;
   resetActivity();
-  if (mode != "local")
+  if (!providers::local())
     cloudSession = sid;
   if (termWidget)
     destroyTerminalWidget(termWidget);
@@ -570,7 +738,7 @@ void openTerminal(string path, string sid, string mode) {
         }), termWidget, G_CONNECT_DEFAULT);
   }
   bindScroll();
-  if (mode != "local") resetFiles();
+  if (mode != "local" && mode != "offline") resetFiles();
   vte_terminal_set_allow_hyperlink(terminal, true);
   auto re = vte_regex_new_for_match(R"link((?i)https?://[^\s<>"'`]+)link", -1,
                                     VTE_REGEX_FLAGS_DEFAULT | 0x400, nullptr);
@@ -586,8 +754,7 @@ void openTerminal(string path, string sid, string mode) {
   g_signal_connect(termWidget, "key-press-event", G_CALLBACK(keys), nullptr);
   auto current = termWidget;
   action(termWidget, "window-title-changed", [current, mode, sid] {
-    if (mode == "local" || (current != termWidget && current != parked[providers::Cloud]))
-      return;
+    if (mode == "local") return;
     auto t = vte_terminal_get_window_title(VTE_TERMINAL(current));
     if (!t)
       return;
@@ -595,6 +762,15 @@ void openTerminal(string path, string sid, string mode) {
     if (title.starts_with(prefix))
       g_object_set_data(G_OBJECT(current), "disconnected",
                         GINT_TO_POINTER(title == prefix + "DISCONNECTED"));
+    if (current != termWidget && current != parked[providers::Cloud]) {
+      for (auto &[key, view] : backgroundCloud) {
+        if (view.widget == current && title.starts_with(prefix)) {
+          view.state = title.substr(prefix.size());
+          view.connected = view.state == "READY";
+        }
+      }
+      return;
+    }
     if (current == parked[providers::Cloud]) {
       if (title.starts_with(prefix)) {
         cloudState = title.substr(prefix.size());
@@ -633,23 +809,50 @@ void openTerminal(string path, string sid, string mode) {
   g_signal_connect(termWidget, "child-exited",
                    G_CALLBACK(+[](GtkWidget *w, int, gpointer) {
                      g_object_set_data(G_OBJECT(w), "exited", GINT_TO_POINTER(1));
+                     scheduleTabs();
                      if (w == termWidget) {
                        highlightSession();
                        viewSession({});
                        connected = false;
                        setActivity("EXITED");
                        status("Shell exited");
+                       if (direct::ssh()) {
+                         clearSessions();
+                         auto link = direct::connection();
+                         if (link && link->password) {
+                           link->askpass.clear();
+                           g_autofree auto output = vte_terminal_get_text(VTE_TERMINAL(w), nullptr, nullptr, nullptr);
+                           if (output && string_view(output).find("Permission denied (publickey)") != string_view::npos)
+                             status("SSH server requires a key. Password login was not offered.");
+                         }
+                       }
+                       updateDisconnectButton();
                      }
                    }),
                    nullptr);
   bindTerminal();
   gtk_widget_show(termWidget);
   gtk_widget_grab_focus(termWidget);
+  if (mode == "offline") {
+    g_object_set_data(G_OBJECT(termWidget), "offline", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(termWidget), "exited", GINT_TO_POINTER(1));
+    vte_terminal_set_input_enabled(terminal, FALSE);
+    string name = direct::ssh() ? "SSH" : providers::name();
+    string message = name + " disconnected. Select " + name + " to reconnect.";
+    vte_terminal_feed(terminal, message.c_str(), -1);
+    setActivity("DISCONNECTED");
+    status("Disconnected");
+    resetFiles();
+    updateDisconnectButton();
+    return;
+  }
+  updateDisconnectButton();
   if (mode == "local") {
     if (direct::ssh()) status(string(providers::name()) + " · SSH · " + direct::destination());
     setActivity(direct::enabled()?direct::activity():providers::gemini()?"GEMINI":providers::copilot()?"COPILOT":"HERMES");
     if (direct::ssh()) bindPointer(termWidget, -1);
     hermes::spawn(terminal, sid);
+    scheduleTabs();
     resetFiles();
     return;
   }
@@ -664,9 +867,10 @@ void openTerminal(string path, string sid, string mode) {
       socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, channel) == 0;
   if (controlled) bindPointer(termWidget, channel[0]);
   // VTE takes ownership of the child socket.
-  const char *env[] = {"NEURALDECK_SELECTION_FD=3", nullptr};
+  string identity = "NEURALDECK_EXPECTED_ACCOUNT=" + J(cloudKey(config)).dump();
+  const char *env[] = {identity.c_str(), controlled ? "NEURALDECK_SELECTION_FD=3" : nullptr, nullptr};
   vte_terminal_spawn_with_fds_async(
-      terminal, VTE_PTY_DEFAULT, nullptr, args, controlled ? env : nullptr,
+      terminal, VTE_PTY_DEFAULT, nullptr, args, env,
       channel + 1, controlled ? 1 : 0, &target, controlled ? 1 : 0, G_SPAWN_DEFAULT,
       nullptr, nullptr, nullptr, -1, nullptr,
       [](VteTerminal *t, GPid, GError *e, gpointer) {

@@ -39,6 +39,17 @@ class Sessions(unittest.TestCase):
         self.addCleanup(db.close)
         return db
 
+    def test_archive_and_restore(self):
+        folder = self.root / "archived_sessions"
+        folder.mkdir()
+        path = folder / ("rollout-test-" + c + ".jsonl")
+        path.touch()
+        self.assertEqual([r["id"] for r in self.rows()], [a, b])
+        self.assertEqual(json.loads(self.call("archives").stdout)["thread_name"], "new")
+        self.assertNotEqual(self.call("rename", c, text="blocked", check=False).returncode, 0)
+        path.unlink()
+        self.assertIn(c, [r["id"] for r in self.rows()])
+
     def test_index_only(self):
         self.assertEqual([r["id"] for r in self.rows()], [a,c,b])
         self.assertEqual(self.rows()[1]["thread_name"], "new")

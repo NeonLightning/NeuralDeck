@@ -78,8 +78,6 @@ esac
                 {"SSH_ASKPASS=" + helper, "SSH_ASKPASS_REQUIRE=force",
                  "/bin/sh", "-c", R"(export NEURALDECK_SSH_PID=$$; exec "$@")",
                  "sh"});
-    args.insert(args.end(), {"-o", "PreferredAuthentications=password", "-o",
-                             "NumberOfPasswordPrompts=1"});
   }
 };
 } // namespace direct

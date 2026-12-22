@@ -42,7 +42,7 @@ Sign in on first launch. The AppImage stores settings separately from the extrac
 
 1. Extract the entire archive into a private folder you can write to. Keep `themes/` and `config.json` beside the executable.
 2. Run `./neuraldeck` on Linux or double-click `neuraldeck.exe` on Windows.
-3. Choose your connection. Click the active **Codex** tab to change it later.
+3. Choose your connection. Use the arrow beside **Codex** on Linux or click the active **Codex** tab on Windows to change it later.
 4. Open a saved session from the sidebar or choose **New Codex**.
 
 ### Direct SSH on Linux
@@ -51,7 +51,11 @@ Select **SSH** on the sign-in screen or toolbar. Choose **Login shell**, **Codex
 
 Choose **New SSH login** and enter a destination and optional port. **Connect** remembers the login. To save a password, select **Use SSH password instead of keys** and type it into the masked field. Select an entry under **Saved SSH logins** to reuse it with any remote agent or shell. **Forget** removes the selected login from storage without disconnecting an open terminal.
 
-Passwords match the exact destination and port. Use explicit usernames for different accounts on the same server. Editing the destination or port clears the password field. Clearing the field and connecting removes the stored password and restores terminal prompts, including keyboard-interactive authentication. Saved passwords require standard SSH password authentication. OpenSSH still checks host keys. From the command line, add **--ssh-password** after **--ssh HOST** to use the matching saved password or prompt.
+Passwords match the exact destination and port. Use explicit usernames for different accounts on the same server. Editing the destination or port clears the password field. Clearing the field and connecting removes the stored password and restores terminal prompts, including keyboard-interactive authentication. Password mode disables public-key authentication and SSH agent use for the destination. Saved passwords require standard SSH password authentication. If the server offers only public keys, it cannot accept a password. OpenSSH still checks host keys. From the command line, add **--ssh-password** after **--ssh HOST** to use the matching saved password or prompt.
+
+Click **SSH** to resume the last open SSH terminal. If none is open, the connection picker appears. The arrow beside **SSH** always opens the picker.
+
+On Linux, **Disconnect** in the bottom bar closes the current terminal for any provider, including local Codex, Hermes, Gemini and Copilot. Saved logins are kept. Disconnect returns to your most recently used live tab. A failed connection can be dismissed without confirmation. The arrow beside **SSH** also lists open SSH terminals so you can disconnect one in the background. Closing a terminal can interrupt tasks and file transfers.
 
 **Shell** opens the server’s login shell alongside the active SSH agent. Use **F8** to cycle through open SSH terminals and local providers. Each SSH terminal authenticates through OpenSSH. The remote Hermes and Copilot session lists use Python 3 and SQLite on the server to read the active profile’s history.
 
@@ -73,6 +77,8 @@ Local and SSH use the Codex CLI account on the selected machine. Complete sign-i
 On SSH hosts with Python 3.8+ and SQLite, NeuralDeck uses Codex thread activity to show recent conversations first. If the same remote user runs CloudCLI with its default database, NeuralDeck reads CloudCLI’s saved names and activity times, skips archived and superseded versions, and resumes the current Codex thread. The sidebar highlights sessions opened from the list by ID. Distinct conversations with the same name show a short ID alongside their local time.
 
 Right-click a **Codex SSH** session and choose **Rename session** to save the name in the remote Codex index, the thread name field where supported, and the matching CloudCLI session. On hosts without Python, SSH can still read the Codex name index, but renaming requires Python 3.8+ with SQLite and write access to the metadata.
+
+On Linux, right-click a local or SSH Codex conversation to archive it or permanently delete it. Choose **View archived sessions** to find and restore archived conversations. These actions require a Codex CLI version that supports them. For SSH connections, **Remove from list** hides a conversation in NeuralDeck and **Restore removed SSH sessions** brings it back.
 
 New Codex and Bash sessions start in the CloudCLI server’s working directory by default. To choose a different folder, enter an absolute path on the server such as `/srv/projects/example` under **Settings → Starting directory** and select **Save**. Clear the field and save to restore the server default. Existing sessions keep their own directories.
 
@@ -96,22 +102,24 @@ New Codex and Bash sessions start in the CloudCLI server’s working directory b
 On Linux, install [Google Antigravity CLI](https://antigravity.google/docs/cli/) separately. NeuralDeck looks for `agy` on PATH or in `~/.local/bin`. You can also set `NEURALDECK_AGY_EXE` to its absolute path. Restart NeuralDeck after installing the CLI.
 
 1. Choose **Gemini** on the sign-in screen, or launch with `neuraldeck --gemini`.
-2. Choose **Sign in with Google in browser** and complete sign-in. If the terminal is already open, click the active **Gemini** tab to see account options.
+2. Choose **Sign in with Google in browser** and complete sign-in. If the terminal is already open, click the arrow beside **Gemini** to see account options.
 3. After sign-in exits, choose **New Gemini**. Use `/model` to select a model and `/logout` to sign out. Antigravity manages your Google credentials.
 
 For a remote session, install `agy` on the server, choose **SSH → Gemini (Antigravity)** and sign in there. The sidebar uses the server’s conversation history. Local path overrides apply only to local sessions.
 
 The sidebar lists conversations from `agy conversations list` and refreshes every five seconds while visible. Select a conversation to resume it. New local sessions start in your home folder unless you set `NEURALDECK_GEMINI_DIR` to an absolute directory. This integration was tested with Antigravity CLI 1.6.1.
 
+On Linux, open the **Gemini** or **Copilot** menu and choose **Add or sign in…** to create a named local profile. Each profile has its own CLI settings and conversation history. Use the provider menu to switch between open profiles.
+
 ## GitHub Copilot
 
 Install GitHub Copilot CLI separately. NeuralDeck looks for `copilot` on PATH or in `~/.local/bin` on Linux. Windows needs a native `copilot.exe` on PATH or at the path specified by `NEURALDECK_COPILOT_EXE`. Restart NeuralDeck after installing it.
 
-1. Choose **Copilot** on the sign-in screen or launch with `--copilot`. Click the active Copilot header tab to reopen account options.
+1. Choose **Copilot** on the sign-in screen or launch with `--copilot`. Use the arrow beside **Copilot** on Linux or click the active Copilot tab on Windows for account options.
 2. Use your current GitHub account or choose browser sign-in and authorize in your default browser. Choose **Use device code** if the browser cannot return to this computer.
 3. After login exits, choose **New Copilot**. Use `/user` to switch accounts or `/logout` to sign out. Copilot CLI handles GitHub credentials.
 
-The sidebar automatically refreshes from the local Copilot session index. Select a session to resume. **F8** cycles through available tabs and keeps their terminals running. Starting another login can replace the active Copilot terminal, so finish any running task first.
+The sidebar automatically refreshes from the selected Copilot profile’s session index. Select a session to resume. **F8** cycles through available tabs and keeps their terminals running. On Windows, starting another login can replace the active Copilot terminal, so finish any running task first.
 
 ## Local Hermes
 
@@ -122,13 +130,13 @@ Install the [Hermes Agent CLI](https://hermesagent.com/docs/getting-started/inst
 
 Use **F8** or the **Hermes** and **Codex** header tabs to switch terminals. Both stay running while you switch. Hermes runs on this computer with your existing agent configuration and model provider. A new terminal starts in your home directory.
 
-Click the active **Hermes** tab again for your local profiles. Choose **Use profile** (Windows **Use Hermes**) to switch or **Sign in** (Windows **Sign in with Hermes**) to run the interactive `hermes model` provider setup. After setup exits, click **New Hermes**. Hermes manages its own credentials.
+On Linux, open the arrow beside **Hermes** and choose **Profiles and sign-in…**. On Windows, click the active **Hermes** tab again. Choose **Use profile** (Windows **Use Hermes**) to switch or **Sign in** (Windows **Sign in with Hermes**) to run the interactive `hermes model` provider setup. After setup exits, click **New Hermes**. Hermes manages its own credentials.
 
 Select a local session to resume it. NeuralDeck reads up to 1,000 visible local conversations from `$HERMES_HOME/state.db` (normally under `~/.hermes` on Linux or `%LOCALAPPDATA%\hermes` on Windows) in read-only mode. It skips archived, empty and gateway sessions. Press **F1** for command shortcuts or use `/help` in Hermes.
 
 ## Saved CloudCLI logins
 
-Click the active **Codex** tab or open **Settings → Codex connection** on Linux or **Settings → Saved logins** on Windows. Select **New CloudCLI login** to add an account. For a saved account, leave the password blank and choose **Sign in**. If the token has expired, enter your password again. Switching accounts replaces the CloudCLI terminal and restores the selected account's starting directory and read status. The Hermes terminal stays open.
+On Linux, use the arrow beside **Codex** or open **Settings → Codex connection**. On Windows, click the active **Codex** tab or open **Settings → Saved logins**. Select **New CloudCLI login** to add an account. For a saved account, leave the password blank and choose **Sign in**. If the token has expired, enter your password again. Each account has its own starting directory and read status. Linux keeps open CloudCLI account terminals running while you switch. Windows replaces the CloudCLI terminal and keeps Hermes open.
 
 Use **Forget saved login** (Windows **Forget**) for an inactive account. Use **Settings → Sign out** to remove the active CloudCLI account. Saved CloudCLI logins authenticate to your server. Codex uses the credentials configured on that server.
 

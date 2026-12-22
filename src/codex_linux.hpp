@@ -44,7 +44,7 @@ struct Connection {
     unlink(socket.c_str());
     rmdir(fs::path(socket).parent_path().c_str());
   }
-  vector<string> args(bool history) const {
+  vector<string> args(bool history, bool savedPassword = false) const {
     vector<string> a{"-S", socket};
     if (!service.empty())
       a.insert(a.end(), {"-p", service});
@@ -54,10 +54,19 @@ struct Connection {
     else
       a.insert(a.end(),
                {"-tt", "-o", "ControlMaster=yes", "-o", "ControlPersist=no"});
-    if (!history && password)
-      a.insert(a.end(), {"-o", "BatchMode=no", "-o", "PasswordAuthentication=yes",
-                         "-o", "KbdInteractiveAuthentication=yes", "-o",
-                         "PreferredAuthentications=keyboard-interactive,password"});
+    if (password) {
+      // Override per-host key settings, including when reusing the control socket.
+      a.insert(a.end(), {"-o", "PubkeyAuthentication=no", "-o", "IdentityAgent=none"});
+      if (!history) {
+        a.insert(a.end(), {"-o", "BatchMode=no", "-o", "PasswordAuthentication=yes"});
+        if (savedPassword)
+          a.insert(a.end(), {"-o", "PreferredAuthentications=password", "-o",
+                             "KbdInteractiveAuthentication=no", "-o", "NumberOfPasswordPrompts=1"});
+        else
+          a.insert(a.end(), {"-o", "PreferredAuthentications=password,keyboard-interactive",
+                             "-o", "KbdInteractiveAuthentication=yes"});
+      }
+    }
     a.insert(a.end(), {"--", destination});
     return a;
   }
@@ -146,14 +155,50 @@ inline vector<J> sshCodexRows(istream &in) {
   }
   return rows;
 }
+inline void mutateCodexSession(const shared_ptr<Connection> &link, const string &exe,
+                               string op, const string &id) {
+  if (!validId(id) || (op != "archive" && op != "unarchive" && op != "delete"))
+    throw invalid_argument("Invalid session action");
+  string args = op + (op == "delete" ? " --force " : " ") + id;
+  if (link) {
+    requestSSH(link, "sh -c 'export PATH=\"$HOME/.local/bin:$PATH\"; exec codex " + args + "'", 25);
+    return;
+  }
+  if (exe.empty()) throw runtime_error("Codex not found");
+  auto flags = GSubprocessFlags(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE);
+  g_autoptr(GSubprocess) proc = g_subprocess_new(flags, nullptr, "/usr/bin/timeout", "25",
+      exe.c_str(), op.c_str(), op == "delete" ? "--force" : id.c_str(),
+      op == "delete" ? id.c_str() : nullptr, nullptr);
+  if (!proc || !g_subprocess_wait_check(proc, nullptr, nullptr))
+    throw runtime_error("Codex command failed");
+}
+
 inline vector<J> history(bool remote, shared_ptr<Connection> link,
-                         providers::Id target) {
+                         providers::Id target, bool archives = false) {
   if (!remote) {
     auto root = g_getenv("CODEX_HOME");
     auto base =
         root && *root ? fs::path(root) : fs::path(g_get_home_dir()) / ".codex";
     ifstream in(base / "session_index.jsonl");
-    return parseIndex(in, false);
+    set<string> archived;
+    error_code ec;
+    for (auto &file : fs::directory_iterator(base / "archived_sessions", ec)) {
+      auto stem = file.path().stem().string();
+      if (stem.starts_with("rollout-") && file.path().extension() == ".jsonl" &&
+          stem.size() >= 36 && validId(stem.substr(stem.size()-36)))
+        archived.insert(stem.substr(stem.size()-36));
+    }
+    auto rows = parseIndex(in, false);
+    erase_if(rows, [&](const J &row) {
+      return archived.contains(str(row, "sessionId")) != archives;
+    });
+    if (archives) {
+      for (auto &row : rows) archived.erase(str(row, "sessionId"));
+      for (auto &id : archived)
+        rows.push_back({{"sessionId",id},{"sessionTitle",id},{"provider","codex-local"},
+                        {"projectDisplayName","Archived"}});
+    }
+    return rows;
   }
   if (!link || access(link->socket.c_str(), F_OK) != 0)
     return {};
@@ -162,6 +207,11 @@ inline vector<J> history(bool remote, shared_ptr<Connection> link,
         R"(sh -c 'export PATH="$HOME/.local/bin:$PATH"; exec agy conversations list --sort age --limit 0')", 8));
     for (auto &row : rows) row["provider"] = "gemini-ssh";
     return rows;
+  }
+  if (archives && target == providers::SSH) {
+    g_autofree auto script = g_shell_quote(codexHistoryScript);
+    istringstream input(requestSSH(link, string("python3 -I -c ") + script + " archives", 8));
+    return sshCodexRows(input);
   }
   bool agent =
       target == providers::RemoteHermes || target == providers::RemoteCopilot;
@@ -194,11 +244,9 @@ inline void appendArgs(vector<string> &args, const string &id) {
       link = make_shared<Connection>(host, port, passwordAuth);
     else
       link = make_shared<Connection>(link->destination, link->service, link->password);
-    if (link->password) {
-      auto secret = sshProfiles::secret(config, link->destination, link->service);
-      if (!secret.empty()) link->askpass.prepare(args, link->socket, secret);
-    }
-    auto options = link->args(false);
+    auto secret = link->password ? sshProfiles::secret(config, link->destination, link->service) : string{};
+    if (!secret.empty()) link->askpass.prepare(args, link->socket, secret);
+    auto options = link->args(false, !secret.empty());
     args.insert(args.end(), options.begin(), options.end());
     if (remoteAgent())
       args.push_back(agentCommand(providers::current, id));

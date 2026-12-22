@@ -8,6 +8,18 @@ int main(int argc, char **argv) {
       string(g_get_home_dir()) != g_getenv("ND_TEST_HOME") ||
       fs::exists(fs::path(g_get_home_dir()) / "config.json"))
     throw runtime_error("Run with tests/ssh_profiles.sh in a fresh test home.");
+  direct::Connection passwordLogin("fixture", "2222", true);
+  for (auto options :
+       {passwordLogin.args(false), passwordLogin.args(false, true),
+        passwordLogin.args(true)}) {
+    assert(find(options.begin(), options.end(), "PubkeyAuthentication=no") !=
+           options.end());
+    assert(find(options.begin(), options.end(), "IdentityAgent=none") !=
+           options.end());
+  }
+  auto keys = direct::Connection("fixture", "").args(false);
+  assert(find(keys.begin(), keys.end(), "PubkeyAuthentication=no") ==
+         keys.end());
   configFile = fs::path(g_get_home_dir()) / "config.json";
   config = {{"codex_ssh", {{"host", "old-alias"}, {"port", ""}}}};
   auto parent = box(true);

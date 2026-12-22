@@ -11,13 +11,18 @@ string executable() {
   auto local = fs::path(g_get_home_dir()) / ".local/bin/agy";
   return access(local.c_str(), X_OK) == 0 ? local.string() : "";
 }
-vector<J> sessions() {
+vector<J> sessions(const string &profile) {
   auto exe = executable();
-  const char *args[] = {"/usr/bin/timeout", "-k", "1", "4", exe.c_str(),
-                        "conversations", "list", "--sort", "age", "--limit", "0", nullptr};
+  vector<string> command{"/usr/bin/timeout", "-k", "1", "4", "/usr/bin/env"};
+  auto env = profiles::environment(providers::Gemini, profile);
+  command.insert(command.end(), env.begin(), env.end());
+  command.insert(command.end(), {exe, "conversations", "list", "--sort", "age", "--limit", "0"});
+  vector<char*> args;
+  for (auto &arg : command) args.push_back(arg.data());
+  args.push_back(nullptr);
   g_autofree gchar *out = nullptr;
   int code = 0;
-  if (!g_spawn_sync(nullptr, const_cast<char **>(args), nullptr,
+  if (!g_spawn_sync(nullptr, args.data(), nullptr,
                     G_SPAWN_STDERR_TO_DEV_NULL, nullptr, nullptr, &out, nullptr, &code, nullptr)
       || code || !out) throw runtime_error("Cannot list Gemini conversations.");
   return parse(out);
@@ -86,7 +91,7 @@ vector<J> sessions(bool github, const string &name) {
   auto file = profileHome(name) / "state.db";
   if (github) {
     auto dir = g_getenv("COPILOT_HOME");
-    file = (dir && *dir ? fs::path(dir)
+    file = (!name.empty() ? profiles::directory(providers::Copilot,name) : dir && *dir ? fs::path(dir)
                         : fs::path(g_get_home_dir()) / ".copilot") /
            "session-store.db";
   }
@@ -144,6 +149,10 @@ void spawn(VteTerminal *term, const string &id) {
     args.emplace_back("-u");
     args.emplace_back(key);
   }
+  if (profiles::supports(providers::current)) {
+    auto env = profiles::environment(providers::current,profiles::selected[providers::current]);
+    args.insert(args.end(),env.begin(),env.end());
+  }
   string data = g_getenv("XDG_DATA_DIRS") ? g_getenv("XDG_DATA_DIRS") : "";
   if (auto app = g_getenv("APPDIR");
       app && data.starts_with(string(app) + "/usr/share:"))
@@ -177,6 +186,8 @@ void spawn(VteTerminal *term, const string &id) {
   else if (setup) {
     args.emplace_back((google || github) ? "login" : "model");
     if (github) args.emplace_back(providers::deviceCode ? "--device-code" : "--web-flow");
+    if (google && providers::deviceCode) args.emplace_back("--no-browser");
+    providers::deviceCode = false;
     setup = false;
   } else if (!id.empty()) {
     args.emplace_back(google ? "--conversation" : "--resume");

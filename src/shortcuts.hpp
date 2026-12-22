@@ -11,7 +11,7 @@ inline constexpr Shortcut shortcuts[] = {
     {"F5", "Refresh sessions"},
     {"F6", "Open account settings"},
     {"F7", "Write a local draft"},
-    {"F8", "Cycle through providers and open SSH sessions"},
+    {"F8", "Cycle through open account and terminal tabs"},
     {"F9", "Open or close Files"},
     {"Enter", "Open a selected session or paste a draft"},
     {"Up / Down", "Select an item in Files"},

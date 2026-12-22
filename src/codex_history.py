@@ -100,6 +100,17 @@ def thread_metadata(ids):
     return result
 
 
+def archived_ids():
+    return {p.stem[-36:] for p in (root / "archived_sessions").glob("rollout-*.jsonl")
+            if uuid.fullmatch(p.stem[-36:])}
+
+
+def archives():
+    entries = read_index()
+    for sid in sorted(archived_ids(), reverse=True):
+        yield entries.get(sid, {"id": sid, "thread_name": sid})
+
+
 def history(strict=False):
     entries = read_index()
     try:
@@ -108,7 +119,7 @@ def history(strict=False):
         if strict or "no such" not in str(exc):
             raise
         current, hidden = {}, set()
-    ids = (entries.keys() | current.keys()) - hidden
+    ids = (entries.keys() | current.keys()) - hidden - archived_ids()
     try:
         threads = thread_metadata(ids)
     except sqlite3.OperationalError as exc:
@@ -190,6 +201,9 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "rename":
         rename(sys.argv[2], sys.stdin.buffer.read(1024).decode().strip())
         print("renamed")
+    elif sys.argv[1:] == ["archives"]:
+        for row in archives():
+            print(json.dumps(row))
     else:
         for row in history()[:1000]:
             print(json.dumps(row))
