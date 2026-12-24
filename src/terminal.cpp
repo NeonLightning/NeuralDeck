@@ -482,7 +482,7 @@ void discardParked(providers::Id target) {
 namespace {
 const char *agentActivity() {
   if (direct::enabled()) return direct::activity();
-  return providers::gemini() ? "GEMINI" : providers::copilot() ? "COPILOT" : "HERMES";
+  return providers::gemini() ? "GEMINI" : providers::copilot() ? "COPILOT" : providers::freebuff() ? "FREEBUFF" : "HERMES";
 }
 }
 
@@ -687,7 +687,7 @@ void changeCloudView(const CloudKey &old, bool keep) {
 }
 
 providers::Id parkedProvider() {
-  for (auto id : {providers::Native, providers::SSH, providers::Shell, providers::RemoteHermes, providers::RemoteCopilot, providers::RemoteGemini, providers::Hermes, providers::Copilot, providers::Gemini})
+  for (auto id : {providers::Native, providers::SSH, providers::Shell, providers::RemoteHermes, providers::RemoteCopilot, providers::RemoteGemini, providers::Hermes, providers::Freebuff, providers::Copilot, providers::Gemini})
     if (parked[id]) return id;
   return providers::Cloud;
 }
@@ -775,6 +775,13 @@ bool restoreConversation(const string &id) {
 }
 }
 
+void redrawCloudSession() {
+  if (providers::local() || !connected || !reusable(termWidget)) return;
+  auto pointer = static_cast<CodexPointer *>(g_object_get_data(G_OBJECT(termWidget), "codex-pointer"));
+  if (pointer && pointer->control >= 0)
+    send(pointer->control, "R", 1, MSG_NOSIGNAL | MSG_DONTWAIT);
+}
+
 bool focusCloudSession(const string &id) {
   if (providers::local() || id.empty()) return false;
   if (id == cloudSession && reusable(termWidget)) {
@@ -797,6 +804,7 @@ void openLocal(string sid, string profile, bool setup) {
     string original = launched ? launched : "";
     bool same = direct::enabled() ? original == sid : providers::gemini() ? gemini::alreadyOpen(pid, sid, original)
         : providers::copilot() ? activeSession::copilot(pid, sid, original)
+        : providers::freebuff() ? original == sid
         : activeSession::hermes(hermes::profileHome(hermes::activeProfile()), pid, sid, original);
     if (same) {
       g_object_set_data_full(G_OBJECT(termWidget), "active-session-id",

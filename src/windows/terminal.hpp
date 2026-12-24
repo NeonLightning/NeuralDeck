@@ -179,7 +179,7 @@ void resizeTerm() {
   anchor = -1;
   if (vt)
     vterm_set_size(vt, rows, cols);
-  for (auto p : {providers::Cloud, providers::Hermes, providers::Copilot}) {
+  for (auto p : {providers::Cloud, providers::Hermes, providers::Freebuff, providers::Copilot}) {
     if (auto c = hermes::running(p))
       c->resize(c->pc, {SHORT(cols), SHORT(rows)});
     if (screens[p].vt) {
@@ -260,6 +260,7 @@ void openLocal(string id = "", bool setup = false) {
     if (!hermes::profile.empty() && hermes::profile != "default")
       home /= fs::path("profiles") / wide(hermes::profile);
     if (providers::copilot() ? id == current->sessionId
+        : providers::freebuff() ? id == current->sessionId
         : activeSession::hermes(home, GetProcessId(current->process.h), id, current->sessionId)) {
       SetFocus(term);
       return;
@@ -272,7 +273,8 @@ void openLocal(string id = "", bool setup = false) {
   localSetup[providers::current] = setup;
   resetScreen(providers::copilot() && !setup);
   status(providers::copilot() ? "LOCAL COPILOT"
-                              : "LOCAL HERMES · " + hermes::profile);
+         : providers::freebuff() ? "LOCAL FREEBUFF"
+                                 : "LOCAL HERMES · " + hermes::profile);
   hermes::start(cols, rows, id, setup);
   resetFiles();
 }

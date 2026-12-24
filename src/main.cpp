@@ -144,7 +144,8 @@ bool login(bool allowLocal) {
   action(mode, "changed", change);
   GtkWidget *profiles = nullptr;
   constexpr int useHermes = 10, setupHermes = 11, useCopilot = 12,
-                setupCopilot = 13, deviceCopilot = 14, useGoogle = 15, setupGoogle = 16;
+                setupCopilot = 13, deviceCopilot = 14, useGoogle = 15, setupGoogle = 16,
+                useFreebuff = 20, setupFreebuff = 21;
   auto localButton = [d](GtkWidget *panel, const char *title, int response) {
     button(panel, title,
            [d, response] { gtk_dialog_response(GTK_DIALOG(d), response); });
@@ -162,6 +163,13 @@ bool login(bool allowLocal) {
     localButton(panel, "Use profile", useHermes);
     localButton(panel, "Sign in with Hermes", setupHermes);
     pack(panel, label("Hermes manages model providers and credentials."));
+  }
+  if (allowLocal && !freebuff::executable().empty()) {
+    auto panel = page("Freebuff");
+    pack(panel, label("Freebuff CLI"));
+    localButton(panel, "Open Freebuff", useFreebuff);
+    localButton(panel, "Sign in with Freebuff", setupFreebuff);
+    pack(panel, label("Freebuff manages its own account and model provider."));
   }
   if (allowLocal && !gemini::executable().empty()) {
     auto panel = page("Gemini");
@@ -400,6 +408,11 @@ bool login(bool allowLocal) {
     providers::current = providers::Hermes;
     ok = true;
   }
+  if (!ok && allowLocal && (response == useFreebuff || response == setupFreebuff)) {
+    hermes::setup = response == setupFreebuff;
+    providers::current = providers::Freebuff;
+    ok = true;
+  }
   if (!ok && allowLocal &&
       (response == useCopilot || response == setupCopilot || response == deviceCopilot)) {
     providers::deviceCode = response == deviceCopilot;
@@ -500,6 +513,10 @@ int main(int argc, char **argv) {
         if (hermes::executable().empty())
           throw runtime_error("Hermes not found in PATH or ~/.local/bin");
         providers::current = providers::Hermes;
+      } else if (arg == "--freebuff") {
+        if (freebuff::executable().empty())
+          throw runtime_error("Freebuff CLI not found in PATH or ~/.local/bin");
+        providers::current = providers::Freebuff;
       } else if (arg == "--login")
         signin = true;
       else if (arg == "--project" && i + 1 < argc) {
@@ -507,7 +524,7 @@ int main(int argc, char **argv) {
         else config["project"] = argv[++i];
       }
       else {
-        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-password] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --copilot | --gemini] [--project PATH]"
+        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-password] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --freebuff | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }

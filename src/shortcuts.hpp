@@ -8,7 +8,11 @@ inline constexpr Shortcut shortcuts[] = {
     {"F2", "Show sessions and focus search"},
     {"F3", "Focus the terminal"},
     {"F4", "Preview and choose a theme"},
+#ifdef __linux__
+    {"F5", "Refresh sessions and redraw CloudCLI Codex"},
+#else
     {"F5", "Refresh sessions"},
+#endif
     {"F6", "Open account settings"},
     {"F7", "Write a local draft"},
     {"F8", "Cycle through open account and terminal tabs"},

@@ -17,7 +17,7 @@ inline auto &running(providers::Id id = providers::current) {
   return consoles[id];
 }
 inline bool any() {
-  return consoles[providers::Hermes] || consoles[providers::Copilot];
+  return consoles[providers::Hermes] || consoles[providers::Freebuff] || consoles[providers::Copilot];
 }
 void receive(providers::Id, string);
 struct Console {
@@ -60,7 +60,8 @@ struct Console {
   }
   void launch(COORD size, string id, bool setup) {
     bool github = providers::copilot();
-    auto exe = github ? copilotExe() : executable();
+    bool freebuffAgent = providers::freebuff();
+    auto exe = github ? copilotExe() : freebuffAgent ? freebuffExe() : executable();
     check(!exe.empty(), "Local CLI executable not found");
     Owned in, out;
     check(CreatePipe(&in.h, &input.h, nullptr, 0) &&
@@ -89,16 +90,23 @@ struct Console {
               nullptr, nullptr),
           "Cannot attach ConPTY");
     auto line = L"\"" + exe.wstring() + L"\"";
-    if (!github)
+    if (!github && !freebuffAgent)
       line += L" --profile " + wide(profile);
     if (setup)
-      line += github ? (providers::deviceCode ? L" login --device-code" : L" login --web-flow") : L" model";
+      line += freebuffAgent ? L" login"
+            : github ? (providers::deviceCode ? L" login --device-code" : L" login --web-flow")
+                     : L" model";
     else if (!id.empty()) {
       check(id.find_first_of("\"\\\r\n") == string::npos, "Invalid session ID");
-      line += L" --resume \"" + wide(id) + L"\"";
+      line += (freebuffAgent ? L" --continue \"" : L" --resume \"") + wide(id) + L"\"";
     }
     PROCESS_INFORMATION pi{};
     auto dir = env(L"USERPROFILE");
+    if (freebuffAgent && !id.empty()) {
+      auto project = freebuffProject(id);
+      if (!project.empty())
+        dir = fs::path(wide(project));
+    }
     check(CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE,
                          EXTENDED_STARTUPINFO_PRESENT, nullptr, dir.c_str(),
                          &si.StartupInfo, &pi),

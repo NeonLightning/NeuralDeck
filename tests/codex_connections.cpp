@@ -59,4 +59,10 @@ int main() {
   assert(ssh() && shell() && !remoteAgent() && !codex());
   providers::current = providers::SSH;
   assert(providers::next(true, true) == providers::Hermes);
+  providers::current = providers::Hermes;
+  assert(providers::next(true, true, false, true) == providers::Freebuff);
+  providers::current = providers::Freebuff;
+  assert(providers::local() && providers::freebuff() &&
+         string(providers::key()) == "freebuff" &&
+         string(providers::name()) == "Freebuff");
 }

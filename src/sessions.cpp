@@ -219,10 +219,12 @@ static void reloadSessions(bool automatic) {
     try {
       bool google = providers::gemini();
       bool native = direct::enabled();
-      auto read = [google, native, archives = viewingArchive && codexList(), remote = direct::ssh(), link = direct::connection(), target = providers::current,
+      bool freebuffAgent = providers::freebuff();
+      auto read = [google, native, freebuffAgent, archives = viewingArchive && codexList(), remote = direct::ssh(), link = direct::connection(), target = providers::current,
                    github = providers::copilot(), profile = native ? string{} : profiles::supports(providers::current) ? profiles::selected[providers::current] : hermes::activeProfile()] {
         if (native) return direct::history(remote, link, target, archives);
         if (google) return gemini::sessions(profile);
+        if (freebuffAgent) return freebuff::sessions();
         return hermes::sessions(github, profile);
       };
       if (!automatic && !google && !native) return load->publish(read());

@@ -63,6 +63,7 @@ inline void popup(GtkWidget *m, GdkEvent *ev, GtkWidget *anchor) {
                              GDK_GRAVITY_NORTH_WEST, nullptr);
 }
 void refresh();
+void redrawCloudSession();
 void pollSessions();
 void clearSessions();
 void viewSession(const string &id);

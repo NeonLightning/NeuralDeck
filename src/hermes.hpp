@@ -2,6 +2,7 @@
 #include "providers.hpp"
 #include "gemini.hpp"
 #include "hermes_data.hpp"
+#include "freebuff.hpp"
 #include "client.hpp"
 #include "account_profiles.hpp"
 #include "codex_linux.hpp"
