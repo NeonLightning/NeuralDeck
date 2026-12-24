@@ -192,7 +192,7 @@ Click **?** beside **NEURALDECK** for the full shortcut list.
 | F1 | Browse commands and skills |
 | F2 / F3 | Focus session search / terminal |
 | F4 | Preview and choose a theme |
-| F5 | Refresh sessions |
+| F5 | Refresh sessions and redraw the active CloudCLI Codex terminal on Linux |
 | F6 | Open account settings |
 | F7 | Draft text locally, then press Enter to paste it for review |
 | F8 | Cycle through open accounts and terminals on Linux, or available providers on Windows |

@@ -145,13 +145,24 @@ scrollbar slider {
   padding: 6px 12px;
 }
 
+/* Cut-out lettering for the title, toolbar and tabs. */
+#bar > label.app-title {
+  font: 23px "Kingthings Extortion", "Bangers", sans-serif;
+}
+
+#bar.titlebar button:not(#shortcut-help) label,
+notebook header tab label,
+#status #files-tab label {
+  font: 18px "Kingthings Extortion", "Bangers", sans-serif;
+}
+
 /* Sessions */
 #sidebar > box > label {
   background: rgba(12, 10, 10, .90);
   border-left: 4px solid #e83229;
   padding: 1px 8px 0;
   color: #f7eee3;
-  font: 19px "Stardos Stencil", serif;
+  font: 22px "Kingthings Extortion", "Stardos Stencil", serif;
   letter-spacing: 1px;
 }
 

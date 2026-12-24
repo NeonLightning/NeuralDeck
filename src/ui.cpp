@@ -841,6 +841,7 @@ static gboolean shortcut(GtkWidget *, GdkEventKey *e, gpointer) {
     settings(true);
     break;
   case GDK_KEY_F5:
+    redrawCloudSession();
     refresh();
     break;
   case GDK_KEY_F8:

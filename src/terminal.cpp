@@ -775,6 +775,13 @@ bool restoreConversation(const string &id) {
 }
 }
 
+void redrawCloudSession() {
+  if (providers::local() || !connected || !reusable(termWidget)) return;
+  auto pointer = static_cast<CodexPointer *>(g_object_get_data(G_OBJECT(termWidget), "codex-pointer"));
+  if (pointer && pointer->control >= 0)
+    send(pointer->control, "R", 1, MSG_NOSIGNAL | MSG_DONTWAIT);
+}
+
 bool focusCloudSession(const string &id) {
   if (providers::local() || id.empty()) return false;
   if (id == cloudSession && reusable(termWidget)) {

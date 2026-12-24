@@ -17,6 +17,7 @@ void resumeOutput() {
     buffered.clear();
   }
 }
+void redrawAfterReplay();
 gboolean selectionControl(int fd, GIOCondition condition, gpointer) {
   char commands[64];
   auto n = read(fd, commands, sizeof commands);
@@ -25,13 +26,20 @@ gboolean selectionControl(int fd, GIOCondition condition, gpointer) {
     close(fd);
     return G_SOURCE_REMOVE;
   }
-  if (commands[n - 1] == '0') resumeOutput();
-  else if (!resumeTimer)
-    resumeTimer = g_timeout_add_seconds(30, [](gpointer) -> gboolean {
-      resumeTimer = 0;
+  // A redraw request is independent of selection state. A stream read
+  // can contain multiple commands, so preserve their order.
+  for (int i = 0; i < n; ++i) {
+    if (commands[i] == 'R') {
       resumeOutput();
-      return G_SOURCE_REMOVE;
-    }, nullptr);
+      if (socketConn) redrawAfterReplay();
+    } else if (commands[i] == '0') resumeOutput();
+    else if (!resumeTimer)
+      resumeTimer = g_timeout_add_seconds(30, [](gpointer) -> gboolean {
+        resumeTimer = 0;
+        resumeOutput();
+        return G_SOURCE_REMOVE;
+      }, nullptr);
+  }
   return G_SOURCE_CONTINUE;
 }
 void sendFrame(const J &msg) {
@@ -53,11 +61,15 @@ J sizeFrame() {
 bool firstOutput = true;
 guint redrawTimer = 0;
 void redrawAfterReplay() {
-  redrawTimer = g_timeout_add(180, [](gpointer) -> gboolean {
-    auto wider = sizeFrame();
-    wider["cols"] = wider["cols"].get<int>() + 1;
-    sendFrame(wider);
-    redrawTimer = g_timeout_add(100, [](gpointer) -> gboolean {
+  if (redrawTimer) return;
+  redrawTimer = g_timeout_add(250, [](gpointer) -> gboolean {
+    // Keep both dimensions within the viewport while Codex repaints
+    // its bottom rows. Restore the current size even if the user resized.
+    auto smaller = sizeFrame();
+    for (auto key : {"cols", "rows"})
+      smaller[key] = max(2, smaller[key].get<int>() - 1);
+    sendFrame(smaller);
+    redrawTimer = g_timeout_add(450, [](gpointer) -> gboolean {
       redrawTimer = 0;
       sendFrame(sizeFrame());
       return G_SOURCE_REMOVE;

@@ -36,7 +36,7 @@ async def check(home, executable):
                         await ws.send_json(dict(type="output", data=banner))
                         await ws.send_json(dict(type="output", data="\033[?1049hstatus line"))
                 elif frame["type"] == "resize" and session in sizes:
-                    sizes[session].append(frame["cols"])
+                    sizes[session].append((frame["cols"], frame["rows"]))
                 elif frame["type"] == "input":
                     inputs.append((session, frame["data"]))
             return ws
@@ -86,7 +86,9 @@ async def check(home, executable):
                 xdotool mousemove 600 430 click 5
             fi
         done
-        sleep .3
+        sleep 1
+        xdotool key F5
+        sleep 1
     """
     try:
         await asyncio.to_thread(subprocess.run, [
@@ -101,8 +103,13 @@ async def check(home, executable):
             if sid == "0":
                 expected.extend([(sid, "\033[5~"), (sid, "\033[6~")])
         assert inputs == expected, inputs
-        for widths in sizes.values():
-            assert len(widths) >= 4 and widths[-3] == widths[-1] == widths[-2] - 1, widths
+        for sid, frames in sizes.items():
+            # F5 redraws only the last active session, without sending input.
+            pairs = 2 if sid == "7" else 1
+            cols, rows = frames[-1]
+            redraw = [(cols - 1, rows - 1), (cols, rows)]
+            assert frames[-2*pairs:] == redraw * pairs, (sid, frames)
+            assert frames.count(redraw[0]) == pairs, (sid, frames)
         print("CloudCLI opened eight sessions once each and routed input correctly on return.")
     finally:
         await runner.cleanup()
