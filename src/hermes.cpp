@@ -133,7 +133,8 @@ vector<J> sessions(bool github, const string &name) {
 void spawn(VteTerminal *term, const string &id) {
   bool github = providers::copilot();
   bool google = providers::gemini();
-  auto exe = direct::enabled() ? direct::executable(direct::ssh()) : google ? gemini::executable() : executable(github);
+  bool freebuffAgent = providers::freebuff();
+  auto exe = direct::enabled() ? direct::executable(direct::ssh()) : google ? gemini::executable() : freebuffAgent ? freebuff::executable() : executable(github);
   if (exe.empty()) {
     status(string(providers::name()) + " not found in PATH or ~/.local/bin");
     return;
@@ -171,7 +172,7 @@ void spawn(VteTerminal *term, const string &id) {
   }
   args.push_back("PATH=" + path);
   args.push_back(exe);
-  if (!direct::enabled() && !google && !github && !profile.empty()) {
+  if (!direct::enabled() && !google && !github && !freebuffAgent && !profile.empty()) {
     args.emplace_back("--profile");
     args.push_back(profile);
   }
@@ -184,13 +185,13 @@ void spawn(VteTerminal *term, const string &id) {
     }
   }
   else if (setup) {
-    args.emplace_back((google || github) ? "login" : "model");
+    args.emplace_back((freebuffAgent || google || github) ? "login" : "model");
     if (github) args.emplace_back(providers::deviceCode ? "--device-code" : "--web-flow");
     if (google && providers::deviceCode) args.emplace_back("--no-browser");
     providers::deviceCode = false;
     setup = false;
   } else if (!id.empty()) {
-    args.emplace_back(google ? "--conversation" : "--resume");
+    args.emplace_back(google ? "--conversation" : freebuffAgent ? "--continue" : "--resume");
     args.push_back(id);
   }
   vector<char *> argv;
@@ -198,7 +199,10 @@ void spawn(VteTerminal *term, const string &id) {
     argv.push_back(arg.data());
   argv.push_back(nullptr);
   status(direct::ssh() ? string(providers::name()) + " · SSH · " + direct::destination() : string(providers::name()) + " · local");
-  auto dir = google && !direct::ssh() ? g_getenv("NEURALDECK_GEMINI_DIR") : nullptr;
+  string freebuffDir = freebuffAgent && !direct::ssh() && !id.empty()
+                           ? freebuff::projectRoot(id) : string{};
+  auto dir = google && !direct::ssh() ? g_getenv("NEURALDECK_GEMINI_DIR")
+             : freebuffDir.empty() ? nullptr : freebuffDir.c_str();
   if (providers::current == providers::Native && !direct::directory.empty()) dir = direct::directory.c_str();
   if (!dir || !g_path_is_absolute(dir)) dir = g_get_home_dir();
   vte_terminal_spawn_async(

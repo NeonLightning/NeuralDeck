@@ -1,10 +1,10 @@
 # NeuralDeck
 
-NeuralDeck brings Codex, Hermes and GitHub Copilot together in one desktop terminal. Linux also supports Google Gemini through Antigravity CLI. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
+NeuralDeck brings Codex, Hermes, Freebuff and GitHub Copilot together in one desktop terminal. Linux also supports Google Gemini through Antigravity CLI. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
 
 On Linux, choose **Local**, **SSH** or **CloudCLI** from the Codex connection menu. Windows uses CloudCLI for Codex.
 
-On Linux and Windows you can also run [local Hermes](#local-hermes) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) runs locally or over SSH through Antigravity CLI.
+On Linux and Windows you can also run [local Hermes](#local-hermes), [Freebuff](#local-freebuff) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) runs locally or over SSH through Antigravity CLI.
 
 [Browse the theme gallery](THEMES.md)
 
@@ -55,6 +55,7 @@ Click a provider button to return to its terminal. **Right-click the button** to
 | **SSH** | An open terminal, **Saved SSH logins** → host → agent, or **New SSH connection…** |
 | **Gemini** or **Copilot** | A profile or **Add or sign in…** |
 | **Hermes** | **Profiles and sign-in…** |
+| **Freebuff** | **New Freebuff session** or **Sign in with Freebuff…** |
 
 To keep work and personal CLI history separate, choose **Add or sign in… → + Add another account**, enter a label, and select **Browser sign-in**. Gemini also offers **Manual sign-in** and Copilot offers **Device code**. Choose **Default** to use your existing CLI configuration. Named profiles keep separate CLI settings and history, but the browser and system credential store can still share accounts. Check the identity shown by the CLI.
 
@@ -134,6 +135,18 @@ Install GitHub Copilot CLI separately. NeuralDeck looks for `copilot` on PATH or
 
 The sidebar automatically refreshes from the selected Copilot profile’s session index. Select a session to resume. **F8** cycles through available tabs and keeps their terminals running. On Windows, starting another login can replace the active Copilot terminal, so finish any running task first.
 
+## Local Freebuff
+
+Install the Freebuff CLI separately. To start without a CloudCLI account, launch NeuralDeck with `--freebuff` or choose **Freebuff** on the sign-in screen.
+
+- **Linux** looks for `freebuff` on PATH or in `~/.local/bin`. Choose **Freebuff** at sign-in. For a custom installation, set `NEURALDECK_FREEBUFF_EXE` to the absolute executable path and restart NeuralDeck.
+
+- **Windows** looks for `freebuff.exe` on PATH and in the local bin, WinGet links and npm directories. Set `NEURALDECK_FREEBUFF_EXE` to select a specific executable.
+
+The **Freebuff** tab opens beside **Hermes**. Use **F8** or the header tabs to switch terminals. Both stay running while you switch. A new terminal starts in your home directory. Right-click **Freebuff** to open a new session or choose **Sign in with Freebuff…** to run the interactive `freebuff login` flow. Freebuff manages its own credentials.
+
+Select a local session to resume it. NeuralDeck reads up to 1,000 conversations from `~/.config/manicode/projects/*/chats` in read-only mode and resumes them with `freebuff --continue`. Each conversation starts in its saved project folder. Press **F1** for command shortcuts or use `/help` in Freebuff.
+
 ## Local Hermes
 
 Install the [Hermes Agent CLI](https://hermesagent.com/docs/getting-started/installation) separately. To start without a CloudCLI account, launch NeuralDeck with `--hermes` or choose your local profile on the sign-in screen.
@@ -207,7 +220,7 @@ Drag across terminal text and press **Ctrl+C**, **Ctrl+Shift+C**, **Ctrl+Insert*
 
 Copy an image (on Linux you can also copy a single PNG or JPEG file in your file manager), then use a paste shortcut or right-click **Paste** in the terminal. In Codex, NeuralDeck uploads the PNG to your CloudCLI server **as soon as you paste**, even if you discard the draft. Wait for the upload to finish before pressing Enter. The PNG limit is 10 MiB.
 
-Hermes and Copilot use their own local image paste commands. The full Linux archive and AppImage include `wl-clipboard` for Wayland and `xclip` for X11. For compact and system builds, install the tool for your desktop. Bash and sign-in screens use text paste.
+Hermes, Freebuff and Copilot use their own local image paste commands. The full Linux archive and AppImage include `wl-clipboard` for Wayland and `xclip` for X11. For compact and system builds, install the tool for your desktop. Bash and sign-in screens use text paste.
 
 ## Privacy and updates
 

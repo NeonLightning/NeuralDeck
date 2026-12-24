@@ -47,6 +47,7 @@ enum Id {
   InstallUpdate,
   CodexTab,
   HermesTab,
+  FreebuffTab,
   CopilotTab,
   Accounts,
   Saved,
@@ -74,7 +75,7 @@ vector<pair<string, string>> commands, results;
 J skills = J::array();
 string renameId;
 
-bool hasHermes = false, hasCopilot = false;
+bool hasHermes = false, hasFreebuff = false, hasCopilot = false;
 vector<string> profileNames;
 J saved;
 bool authenticated = false, busy = false;
@@ -139,11 +140,19 @@ void layout(bool switching = false) {
   place(CloseWindowId, W - 42, 10, 30, 28);
   if (mode == Mode::SignIn) {
     int x = W / 2 - 215, y = max(102, H / 2 - 168);
-    place(CodexTab, x, y - 86, 138, 34);
-    if (hasHermes)
-      place(HermesTab, x + 145, y - 86, 138, 34);
+    int tabX = x;
+    place(CodexTab, tabX, y - 86, 138, 34);
+    tabX += 145;
+    if (hasHermes) {
+      place(HermesTab, tabX, y - 86, 138, 34);
+      tabX += 145;
+    }
+    if (hasFreebuff) {
+      place(FreebuffTab, tabX, y - 86, 140, 34);
+      tabX += 147;
+    }
     if (hasCopilot)
-      place(CopilotTab, x + (hasHermes ? 290 : 145), y - 86, 140, 34);
+      place(CopilotTab, tabX, y - 86, 140, 34);
     place(Title, x, y, 430, 38);
     if (loginPage == providers::Cloud) {
       place(Saved, x, y - 38, 302, 240);
@@ -206,10 +215,17 @@ void layout(bool switching = false) {
     place(Hotkeys, 10, 11, 26, 26);
     place(Brand, 39, 10, 148, 30);
     place(CodexTab, 190, 7, 78, 34);
-    if (hasHermes)
-      place(HermesTab, 269, 7, 83, 34);
+    int tabX = 269;
+    if (hasHermes) {
+      place(HermesTab, tabX, 7, 83, 34);
+      tabX += 84;
+    }
+    if (hasFreebuff) {
+      place(FreebuffTab, tabX, 7, 90, 34);
+      tabX += 91;
+    }
     if (hasCopilot)
-      place(CopilotTab, hasHermes ? 353 : 269, 7, 89, 34);
+      place(CopilotTab, tabX, 7, 89, 34);
     put(Help, W < 1040 ? L"Tools" : L"Commands && Skills");
     int right = W - 124;
     for (auto [id, size] : vector<pair<int, int>>{{Settings, 100},
@@ -397,8 +413,8 @@ void refresh(bool automatic = false) {
     SendMessageW(list, LB_SETTOPINDEX, top, 0);
   });
   if (providers::local()) {
-    auto read = [github = providers::copilot(), profile = hermes::profile] {
-      return hermes::sessions(github, profile);
+    auto read = [github = providers::copilot(), freebuffAgent = providers::freebuff(), profile = hermes::profile] {
+      return freebuffAgent ? hermes::freebuffSessions() : hermes::sessions(github, profile);
     };
     if (automatic) load->local(read, post);
     else load->publish(read());
@@ -419,7 +435,7 @@ bool replaceLocal(providers::Id target = providers::current) {
          MessageBoxW(
              mainWin,
              L"Replace the running terminal? This can interrupt a task.",
-             target == providers::Copilot ? L"Copilot" : L"Hermes",
+             target == providers::Copilot ? L"Copilot" : target == providers::Freebuff ? L"Freebuff" : L"Hermes",
              MB_YESNO | MB_DEFBUTTON2) == IDYES;
 }
 unsigned long openRequest = 0;
@@ -450,10 +466,12 @@ void sessionMenu(POINT pt) {
   if (providers::local()) {
     AppendMenuW(m, MF_STRING, 1,
                 providers::copilot() ? L"Resume in Copilot"
-                                     : L"Resume in Hermes");
+                : providers::freebuff() ? L"Resume in Freebuff"
+                                        : L"Resume in Hermes");
     AppendMenuW(m, MF_STRING, 2,
                 providers::copilot() ? L"Copy Copilot session ID"
-                                     : L"Copy Hermes session ID");
+                : providers::freebuff() ? L"Copy Freebuff session ID"
+                                        : L"Copy Hermes session ID");
     ClientToScreen(ctl(Sessions), &pt);
     int choice =
         TrackPopupMenu(m, TPM_RETURNCMD, pt.x, pt.y, 0, mainWin, nullptr);
@@ -607,7 +625,8 @@ void changeTab(providers::Id target) {
   status(!providers::local()    ? cloudLabel
          : !hermes::running()   ? "Terminal exited · start a new session"
          : providers::copilot() ? "LOCAL COPILOT"
-                                : "LOCAL HERMES · " + hermes::profile);
+         : providers::freebuff() ? "LOCAL FREEBUFF"
+                                 : "LOCAL HERMES · " + hermes::profile);
 }
 void connected() {
   static bool firstConnection = true;
@@ -644,6 +663,15 @@ void login(providers::Id page = providers::Cloud) {
     return;
   loginPage = page;
   put(Password, L"");
+  if (page == providers::Freebuff) {
+    put(Title, L"Freebuff  /  Local CLI");
+    put(Hint, L"Freebuff manages its own account and model provider. Sign "
+              L"in opens the Freebuff CLI login.");
+    put(Local, L"Open Freebuff");
+    put(Setup, L"Sign in with Freebuff");
+    showMode(Mode::SignIn, Local);
+    return;
+  }
   if (page == providers::Copilot) {
     put(Title, L"GitHub Copilot CLI");
     put(Hint, L"After GitHub sign-in, choose New Copilot. In "
@@ -779,6 +807,7 @@ void display() {
 void picker() {
   put(PanelTitle, L"Settings");
   put(Accounts, providers::copilot() ? L"GitHub account"
+                : providers::freebuff() ? L"Freebuff account"
                 : providers::local() ? L"Hermes profile"
                                      : L"Saved logins");
   put(Login, authenticated ? L"Sign out" : L"Sign in");
@@ -797,7 +826,8 @@ void help() {
   if (providers::local()) {
     for (bool skill : {false, true})
       for (auto &j : providers::copilot() ? providers::commands(skill)
-                                          : hermes::commands(skill))
+                      : providers::freebuff() ? freebuffData::commands(skill)
+                                              : hermes::commands(skill))
         commands.emplace_back(j[0], j[1]);
   } else {
     for (auto &j : J::parse(suggestions))
@@ -806,6 +836,7 @@ void help() {
       commands.emplace_back("$" + field(j, "name"), field(j, "description"));
   }
   put(PanelTitle, providers::copilot() ? L"Copilot commands and skills"
+                  : providers::freebuff() ? L"Freebuff commands and skills"
                   : providers::local() ? L"Hermes commands and skills"
                                        : L"Commands and skills");
   put(Apply, L"Insert");
@@ -870,6 +901,20 @@ void action(int id) {
     refresh();
     break;
   }
+  case FreebuffTab:
+    if (!hasFreebuff) {
+      status("Freebuff CLI not found");
+      break;
+    }
+    if (mode == Mode::SignIn || providers::current == providers::Freebuff) {
+      login(providers::Freebuff);
+      break;
+    }
+    changeTab(providers::Freebuff);
+    if (!vt)
+      openLocal();
+    refresh();
+    break;
   case HermesTab:
     if (!hasHermes) {
       status("Hermes CLI not found");
@@ -898,6 +943,15 @@ void action(int id) {
         providers::deviceCode = id == DeviceCode;
         openLocal("", id != Local);
       }
+      refresh();
+      break;
+    }
+    if (loginPage == providers::Freebuff) {
+      if (id != Local && !replaceLocal(providers::Freebuff))
+        break;
+      changeTab(providers::Freebuff);
+      if (id != Local || !hermes::running())
+        openLocal("", id != Local);
       refresh();
       break;
     }
@@ -1066,9 +1120,10 @@ void action(int id) {
     EnableWindow(ctl(Submit), TRUE);
     put(Password, L"");
     if (!authenticated && hermes::any()) {
-      changeTab(providers::local()                   ? providers::current
-                : hermes::running(providers::Hermes) ? providers::Hermes
-                                                     : providers::Copilot);
+      changeTab(providers::local()                     ? providers::current
+                : hermes::running(providers::Hermes)   ? providers::Hermes
+                : hermes::running(providers::Freebuff) ? providers::Freebuff
+                                                       : providers::Copilot);
       refresh();
       break;
     }
@@ -1147,9 +1202,11 @@ void initialize() {
   hasCopilot = !hermes::copilotExe().empty();
   button(CopilotTab, L"Copilot");
   hasHermes = !hermes::executable().empty();
+  hasFreebuff = !hermes::freebuffExe().empty();
   hermes::profile = hermes::initialProfile();
   button(CodexTab, L"Codex");
   button(HermesTab, L"Hermes");
+  button(FreebuffTab, L"Freebuff");
   button(Accounts, L"Saved logins");
   for (int id : {Saved, Profiles})
     add(id, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP);
@@ -1236,7 +1293,7 @@ bool shortcut(MSG &m) {
         action(id == Profiles ? Local : Submit);
         return true;
       }
-      if (id == CodexTab || id == HermesTab || id == CopilotTab ||
+      if (id == CodexTab || id == HermesTab || id == FreebuffTab || id == CopilotTab ||
           id == Local || id == DeviceCode || id == Setup || id == Forget || id == Cancel) {
         action(id);
         return true;
@@ -1285,10 +1342,11 @@ bool shortcut(MSG &m) {
   }
   switch (k) {
   case VK_F8: {
-    auto next = providers::next(hasHermes, hasCopilot);
+    auto next = providers::next(hasHermes, hasCopilot, false, hasFreebuff);
     if (next != providers::current)
       action(next == providers::Cloud    ? CodexTab
              : next == providers::Hermes ? HermesTab
+             : next == providers::Freebuff ? FreebuffTab
                                          : CopilotTab);
   } break;
   case VK_F1:
@@ -1446,7 +1504,7 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM k, LPARAM l) {
       bool selected = it.itemState & (ODS_SELECTED | ODS_FOCUS);
       if ((mode == Mode::Shell || mode == Mode::SignIn) &&
           (it.CtlID == CodexTab || it.CtlID == HermesTab ||
-           it.CtlID == CopilotTab))
+           it.CtlID == FreebuffTab || it.CtlID == CopilotTab))
         selected = it.CtlID == CodexTab + int(mode == Mode::SignIn
                                                   ? loginPage
                                                   : providers::current);
@@ -1548,6 +1606,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     initialize();
     if (wstring(args) == L"--hermes" && !hasHermes)
       throw runtime_error("Install hermes.exe or set NEURALDECK_HERMES_EXE.");
+    if (wstring(args) == L"--freebuff" && !hasFreebuff)
+      throw runtime_error("Install freebuff.exe or set NEURALDECK_FREEBUFF_EXE.");
     if (wstring(args) == L"--copilot") {
       if (!hasCopilot)
         throw runtime_error(
@@ -1557,6 +1617,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     } else if (wstring(args) == L"--hermes" && hasHermes) {
       authenticated = !field(config, "auth_token").empty();
       action(HermesTab);
+    } else if (wstring(args) == L"--freebuff" && hasFreebuff) {
+      authenticated = !field(config, "auth_token").empty();
+      action(FreebuffTab);
     } else if (field(config, "auth_token").empty() ||
                wstring(args) == L"--login")
       login();

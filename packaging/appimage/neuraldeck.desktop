@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=NeuralDeck
-Comment=Terminal for Codex, Hermes and GitHub Copilot
+Comment=Terminal for Codex, Hermes, Freebuff and GitHub Copilot
 Exec=neuraldeck
 Icon=neuraldeck
 Terminal=false

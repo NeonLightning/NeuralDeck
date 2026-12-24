@@ -1,5 +1,6 @@
 #pragma once
 #include "../hermes_data.hpp"
+#include "../freebuff_data.hpp"
 #include "../providers.hpp"
 #include "transport.hpp"
 
@@ -72,6 +73,38 @@ inline fs::path executable() {
       return p;
   }
   return {};
+}
+inline fs::path freebuffExe() {
+  vector<fs::path> options{env(L"NEURALDECK_FREEBUFF_EXE")};
+  options.push_back(env(L"USERPROFILE") / L".local/bin/freebuff.exe");
+  options.push_back(env(L"LOCALAPPDATA") / L"Microsoft/WinGet/Links/freebuff.exe");
+  options.push_back(env(L"APPDATA") / L"npm/freebuff.exe");
+  wistringstream path(env(L"PATH").wstring());
+  wstring item;
+  while (getline(path, item, L';')) {
+    if (item.size() > 1 && item.front() == L'"' && item.back() == L'"')
+      item = item.substr(1, item.size() - 2);
+    if (fs::path(item).is_absolute())
+      options.push_back(fs::path(item) / L"freebuff.exe");
+  }
+  for (auto &p : options) {
+    error_code ec;
+    if (p.is_absolute() && fs::is_regular_file(p, ec))
+      return p;
+  }
+  return {};
+}
+inline fs::path freebuffRoot() {
+  auto custom = env(L"NEURALDECK_FREEBUFF_CONFIG");
+  if (custom.is_absolute())
+    return custom;
+  return env(L"USERPROFILE") / L".config/manicode";
+}
+inline vector<J> freebuffSessions() {
+  return freebuffData::sessions(freebuffRoot());
+}
+inline string freebuffProject(const string &id) {
+  return freebuffData::projectRoot(freebuffRoot(), id);
 }
 inline vector<string> profiles() {
   vector<string> out{"default"};
