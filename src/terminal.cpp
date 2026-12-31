@@ -311,6 +311,29 @@ void scheduleSample() {
         colors.push_back(railColor(html));
       }
       pos.rail(colors);
+    } else if (providers::freebuff()) {
+      int lastColumn = vte_terminal_get_column_count(terminal) - 1;
+      auto adjustment = gtk_scrollable_get_vadjustment(GTK_SCROLLABLE(terminal));
+      glong top = std::lround(gtk_adjustment_get_value(adjustment));
+      bool found = false;
+      for (int col = lastColumn; !found && col >= max(0, lastColumn - 3); --col) {
+        vector<char32_t> cells;
+        for (glong row = top; row < top + rows; ++row) {
+          g_autofree auto html = vte_terminal_get_text_range_format(
+              terminal, VTE_FORMAT_HTML, row, col, row, col + 1, nullptr);
+          string_view cell(html ? html : "");
+          char32_t block = cell.find("█") != cell.npos ? U'█' :
+                           cell.find("▀") != cell.npos ? U'▀' :
+                           cell.find("▄") != cell.npos ? U'▄' : U' ';
+          cells.push_back(cell.find("background-color:#252527") != cell.npos ? block : 0);
+        }
+        found = pos.blockRail(cells);
+      }
+      if (!found) {
+        pos.measured = false;
+        g_autofree auto text = vte_terminal_get_text_format(terminal, VTE_FORMAT_TEXT);
+        if (text) pos.observe(text, rows);
+      }
     } else {
       g_autofree auto text = vte_terminal_get_text_format(terminal, VTE_FORMAT_TEXT);
       if (text)
@@ -482,6 +505,7 @@ void discardParked(providers::Id target) {
 namespace {
 const char *agentActivity() {
   if (direct::enabled()) return direct::activity();
+  if (providers::claude()) return "CLAUDE";
   return providers::gemini() ? "GEMINI" : providers::copilot() ? "COPILOT" : providers::freebuff() ? "FREEBUFF" : "HERMES";
 }
 }
@@ -687,7 +711,7 @@ void changeCloudView(const CloudKey &old, bool keep) {
 }
 
 providers::Id parkedProvider() {
-  for (auto id : {providers::Native, providers::SSH, providers::Shell, providers::RemoteHermes, providers::RemoteCopilot, providers::RemoteGemini, providers::Hermes, providers::Freebuff, providers::Copilot, providers::Gemini})
+  for (auto id : {providers::Native, providers::SSH, providers::Shell, providers::RemoteHermes, providers::RemoteCopilot, providers::RemoteGemini, providers::Hermes, providers::Claude, providers::Freebuff, providers::Copilot, providers::Gemini})
     if (parked[id]) return id;
   return providers::Cloud;
 }
@@ -804,7 +828,7 @@ void openLocal(string sid, string profile, bool setup) {
     string original = launched ? launched : "";
     bool same = direct::enabled() ? original == sid : providers::gemini() ? gemini::alreadyOpen(pid, sid, original)
         : providers::copilot() ? activeSession::copilot(pid, sid, original)
-        : providers::freebuff() ? original == sid
+        : (providers::claude() || providers::freebuff()) ? original == sid
         : activeSession::hermes(hermes::profileHome(hermes::activeProfile()), pid, sid, original);
     if (same) {
       g_object_set_data_full(G_OBJECT(termWidget), "active-session-id",
@@ -879,7 +903,9 @@ void openTerminal(string path, string sid, string mode) {
   vte_terminal_set_scroll_on_output(terminal, FALSE);
   vte_terminal_set_scroll_on_keystroke(terminal, TRUE);
   bool paged = mode == "codex" || mode == "reattach" ||
-               (mode == "local" && (providers::copilot() || (direct::enabled() && direct::codex())) && !hermes::setup && !direct::signingIn);
+               (mode == "local" && !hermes::setup && !direct::signingIn &&
+                (providers::copilot() || providers::freebuff() ||
+                 (direct::enabled() && direct::codex())));
   if (!direct::ssh() && !direct::signingIn && (paged || (mode == "local" && !hermes::setup)))
     g_object_set_data(G_OBJECT(termWidget), "image-paste", GINT_TO_POINTER(1));
   if (paged) {
@@ -892,8 +918,10 @@ void openTerminal(string path, string sid, string mode) {
     g_signal_connect(termWidget, "key-press-event",
         G_CALLBACK(+[](GtkWidget *w, GdkEventKey *key, gpointer) -> gboolean {
           if (w == termWidget && paging() && !(key->state & gtk_accelerator_get_default_mod_mask()) &&
-              (key->keyval == GDK_KEY_Page_Up || key->keyval == GDK_KEY_Page_Down))
+              (key->keyval == GDK_KEY_Page_Up || key->keyval == GDK_KEY_Page_Down)) {
             position().request(key->keyval == GDK_KEY_Page_Up ? -1 : 1);
+            syncPosition();
+          }
           return FALSE;
         }), nullptr);
     if (!providers::copilot())

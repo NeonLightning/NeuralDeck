@@ -134,7 +134,7 @@ void spawn(VteTerminal *term, const string &id) {
   bool github = providers::copilot();
   bool google = providers::gemini();
   bool freebuffAgent = providers::freebuff();
-  auto exe = direct::enabled() ? direct::executable(direct::ssh()) : google ? gemini::executable() : freebuffAgent ? freebuff::executable() : executable(github);
+  auto exe = providers::claude() ? claude::executable() : direct::enabled() ? direct::executable(direct::ssh()) : google ? gemini::executable() : freebuffAgent ? freebuff::executable() : executable(github);
   if (exe.empty()) {
     status(string(providers::name()) + " not found in PATH or ~/.local/bin");
     return;
@@ -172,7 +172,7 @@ void spawn(VteTerminal *term, const string &id) {
   }
   args.push_back("PATH=" + path);
   args.push_back(exe);
-  if (!direct::enabled() && !google && !github && !freebuffAgent && !profile.empty()) {
+  if (providers::current == providers::Hermes && !profile.empty()) {
     args.emplace_back("--profile");
     args.push_back(profile);
   }
@@ -183,6 +183,16 @@ void spawn(VteTerminal *term, const string &id) {
       status(e.what());
       return;
     }
+  }
+  else if (providers::claude()) {
+    if (setup) {
+      args.insert(args.end(), {"auth", "login"});
+      setup = false;
+    } else if (id.empty()) {
+      g_autofree auto uuid = g_uuid_string_random();
+      args.insert(args.end(), {"--session-id", uuid});
+      g_object_set_data_full(G_OBJECT(term), "active-session-id", g_strdup(uuid), g_free);
+    } else args.insert(args.end(), {"--resume", id});
   }
   else if (setup) {
     args.emplace_back((freebuffAgent || google || github) ? "login" : "model");
@@ -199,10 +209,11 @@ void spawn(VteTerminal *term, const string &id) {
     argv.push_back(arg.data());
   argv.push_back(nullptr);
   status(direct::ssh() ? string(providers::name()) + " · SSH · " + direct::destination() : string(providers::name()) + " · local");
-  string freebuffDir = freebuffAgent && !direct::ssh() && !id.empty()
+  string localDir = providers::claude() ? (id.empty() ? claude::directory : claudeData::project(claude::root(), id))
+                    : freebuffAgent && !direct::ssh() && !id.empty()
                            ? freebuff::projectRoot(id) : string{};
   auto dir = google && !direct::ssh() ? g_getenv("NEURALDECK_GEMINI_DIR")
-             : freebuffDir.empty() ? nullptr : freebuffDir.c_str();
+             : localDir.empty() ? nullptr : localDir.c_str();
   if (providers::current == providers::Native && !direct::directory.empty()) dir = direct::directory.c_str();
   if (!dir || !g_path_is_absolute(dir)) dir = g_get_home_dir();
   vte_terminal_spawn_async(

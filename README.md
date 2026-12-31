@@ -1,10 +1,10 @@
 # NeuralDeck
 
-NeuralDeck brings Codex, Hermes, Freebuff and GitHub Copilot together in one desktop terminal. Linux also supports Google Gemini through Antigravity CLI. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
+NeuralDeck brings Codex, Claude Code, Hermes, Freebuff and GitHub Copilot together in one desktop terminal. Linux also supports Google Gemini through Antigravity CLI. Switch between live sessions, resume past conversations or open Bash on your CloudCLI server. The client runs on Linux and Windows without Python.
 
 On Linux, choose **Local**, **SSH** or **CloudCLI** from the Codex connection menu. Windows uses CloudCLI for Codex.
 
-On Linux and Windows you can also run [local Hermes](#local-hermes), [Freebuff](#local-freebuff) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) runs locally or over SSH through Antigravity CLI.
+On Linux and Windows you can also run [Claude Code](#claude-code), [local Hermes](#local-hermes), [Freebuff](#local-freebuff) or [GitHub Copilot](#github-copilot) without a CloudCLI account. On Linux, [Google Gemini](#google-gemini) runs locally or over SSH through Antigravity CLI.
 
 [Browse the theme gallery](THEMES.md)
 
@@ -55,6 +55,7 @@ Click a provider button to return to its terminal. **Right-click the button** to
 | **SSH** | An open terminal, **Saved SSH logins** → host → agent, or **New SSH connection…** |
 | **Gemini** or **Copilot** | A profile or **Add or sign in…** |
 | **Hermes** | **Profiles and sign-in…** |
+| **Claude** | **New Claude session** or **Sign in with Claude…** |
 | **Freebuff** | **New Freebuff session** or **Sign in with Freebuff…** |
 
 To keep work and personal CLI history separate, choose **Add or sign in… → + Add another account**, enter a label, and select **Browser sign-in**. Gemini also offers **Manual sign-in** and Copilot offers **Device code**. Choose **Default** to use your existing CLI configuration. Named profiles keep separate CLI settings and history, but the browser and system credential store can still share accounts. Check the identity shown by the CLI.
@@ -134,6 +135,14 @@ Install GitHub Copilot CLI separately. NeuralDeck looks for `copilot` on PATH or
 3. After login exits, choose **New Copilot**. Use `/user` to switch accounts or `/logout` to sign out. Copilot CLI handles GitHub credentials.
 
 The sidebar automatically refreshes from the selected Copilot profile’s session index. Select a session to resume. **F8** cycles through available tabs and keeps their terminals running. On Windows, starting another login can replace the active Copilot terminal, so finish any running task first.
+
+## Claude Code
+
+Install [Claude Code](https://code.claude.com/docs/en/setup) on the computer running NeuralDeck. Restart NeuralDeck and choose **Claude** or launch with `--claude`. If the tab is missing, set `NEURALDECK_CLAUDE_EXE` to the absolute path of `claude` or `claude.exe`.
+
+Choose **Sign in with Claude** for browser sign-in, then **New Claude**. Claude Code manages its own credentials. You can also open Claude with an existing login. On Linux, use `--claude --project "/absolute/project/path"` to start in a specific folder.
+
+The sidebar reads up to 1,000 recent local conversations from `~/.claude/projects` or the projects folder under `CLAUDE_CONFIG_DIR`. Select a row to resume in the recorded project folder when available. Linux keeps open conversations running while you switch. On Windows, opening another Claude conversation replaces the current one. Press **F1** for shortcuts.
 
 ## Local Freebuff
 
@@ -225,6 +234,8 @@ Hermes, Freebuff and Copilot use their own local image paste commands. The full 
 ## Privacy and updates
 
 Open **Settings → Sign out** to disconnect this client and remove its saved login and project path. Theme, font, sidebar and update preferences are kept. An open Hermes terminal stays available after CloudCLI sign-out.
+
+While NeuralDeck is running, it renews open CloudCLI logins every 12 hours or sooner when the token is nearing expiry. The sidebar can stay hidden. If the token expires while the app is closed or offline, sign in again.
 
 CloudCLI sign-in saves a token and discards the CloudCLI password. SSH destinations and optional SSH passwords are encrypted in the configuration. Anyone who can read both the configuration and the local key can recover those credentials. Linux uses libsodium with a per-user key in `~/.local/share/neuraldeck/credentials.key`. Windows uses DPAPI for the current user. The project path and display preferences remain readable.
 

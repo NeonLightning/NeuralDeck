@@ -224,10 +224,11 @@ static void reloadSessions(bool automatic) {
                    github = providers::copilot(), profile = native ? string{} : profiles::supports(providers::current) ? profiles::selected[providers::current] : hermes::activeProfile()] {
         if (native) return direct::history(remote, link, target, archives);
         if (google) return gemini::sessions(profile);
+        if (target == providers::Claude) return claudeData::sessions(claude::root());
         if (freebuffAgent) return freebuff::sessions();
         return hermes::sessions(github, profile);
       };
-      if (!automatic && !google && !native) return load->publish(read());
+      if (!automatic && !google && !native && !providers::claude()) return load->publish(read());
       load->local(read, [](Action fn) {
         g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, [](gpointer data) -> gboolean {
           (*static_cast<Action *>(data))();

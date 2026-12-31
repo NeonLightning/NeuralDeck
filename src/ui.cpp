@@ -4,6 +4,7 @@
 #include "linux_update.hpp"
 #include "protocol.hpp"
 #include "logins.hpp"
+#include "auth_refresh.hpp"
 #include "ui.hpp"
 #include "ssh_login_form.hpp"
 #include "commands.hpp"
@@ -55,7 +56,7 @@ static void showShortcuts() {
 }
 void help() {
   if (direct::shell()) { showShortcuts(); return; }
-  auto d = dialog(direct::codex() && direct::enabled()?"Codex commands and skills":providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::freebuff() ? "Freebuff commands and skills" : providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
+  auto d = dialog(direct::codex() && direct::enabled()?"Codex commands and skills":providers::gemini()?"Gemini commands and skills":providers::copilot()?"Copilot commands and skills":providers::claude() ? "Claude commands and skills" : providers::freebuff() ? "Freebuff commands and skills" : providers::local() ? "Hermes commands and skills" : "Commands & Skills", 720, 540);
   auto tabs = gtk_notebook_new();
   pack(gtk_dialog_get_content_area(GTK_DIALOG(d)), tabs, true);
   for (bool skill : {false, true}) {
@@ -65,7 +66,7 @@ void help() {
                              label(skill ? "Skills" : "Commands"));
     pack(b, query);
     pack(b, scroll(list), true);
-    auto items = direct::enabled() && direct::codex() ? (skill ? J::array({{"/skills", "List Codex skills"}}) : J::parse(suggestions)) : providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::freebuff() ? freebuff::commands(skill) : providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
+    auto items = direct::enabled() && direct::codex() ? (skill ? J::array({{"/skills", "List Codex skills"}}) : J::parse(suggestions)) : providers::gemini()?gemini::commands(skill):providers::copilot()?providers::commands(skill):providers::claude() ? claudeData::commands(skill) : providers::freebuff() ? freebuff::commands(skill) : providers::local() ? hermes::commands(skill) : skill ? skills : J::parse(suggestions);
     for (auto &i : items) {
       string cmd = skill && !providers::local() ? "$" + str(i, "name") : i.at(0).get<string>();
       string desc = skill && !providers::local() ? str(i, "description") : i.at(1).get<string>();
@@ -399,6 +400,16 @@ static void chooseLogin(providers::Id requested = providers::current) {
     return;
   }
   if (profiles::supports(requested)) return accountPicker(requested);
+  if (providers::claude() || requested == providers::Claude) {
+    auto d = dialog("Claude Code", 430, 170);
+    pack(gtk_dialog_get_content_area(GTK_DIALOG(d)), label("After browser sign-in, choose New Claude."));
+    gtk_dialog_add_buttons(GTK_DIALOG(d), "Cancel", GTK_RESPONSE_CANCEL, "Sign in", GTK_RESPONSE_APPLY, nullptr);
+    gtk_widget_show_all(d);
+    int response = gtk_dialog_run(GTK_DIALOG(d));
+    gtk_widget_destroy(d);
+    if (response == GTK_RESPONSE_APPLY) openLocal("", "", true);
+    return;
+  }
   if (providers::freebuff() || requested == providers::Freebuff) {
     auto d = dialog("Freebuff sign in", 430, 170);
     auto content = gtk_dialog_get_content_area(GTK_DIALOG(d));
@@ -668,7 +679,7 @@ static void settings(bool picker, bool focusAccount = false) {
   pack(top, current, true);
   GtkWidget *accountButton = nullptr;
   if (!picker) {
-    accountButton=button(top, direct::shell() || direct::remoteAgent()?"SSH connection":direct::codex()?"Codex connection":providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::freebuff()?"Freebuff account":providers::local()?"Hermes profile":"Saved logins",
+    accountButton=button(top, direct::shell() || direct::remoteAgent()?"SSH connection":direct::codex()?"Codex connection":providers::gemini()?"Google account":providers::copilot()?"GitHub account":providers::claude()?"Claude account":providers::freebuff()?"Freebuff account":providers::local()?"Hermes profile":"Saved logins",
            [d] { gtk_dialog_response(GTK_DIALOG(d), GTK_RESPONSE_YES); });
     if(!providers::local())
       button(top,str(config,"auth_token").empty()?"Sign in":"Sign out",
@@ -890,6 +901,7 @@ string tabTitle(providers::Id id) {
     case providers::Gemini:
     case providers::Copilot: return profiles::title(id,profiles::selected[id]);
     case providers::Hermes: return "Hermes · " + hermes::activeProfile();
+    case providers::Claude: return "Claude · Local";
     case providers::Freebuff: return "Freebuff · Local";
     default: break;
   }
@@ -899,7 +911,7 @@ string tabTitle(providers::Id id) {
   return agent + " · " + (link ? link->destination + (link->service.empty() ? "" : ":" + link->service) : "SSH");
 }
 
-GtkWidget *codexTab, *geminiTab, *copilotTab, *hermesTab, *freebuffTab, *sshTab;
+GtkWidget *codexTab, *geminiTab, *copilotTab, *hermesTab, *claudeTab, *freebuffTab, *sshTab;
 providers::Id lastCodex = providers::Cloud;
 providers::Id lastSSH = providers::Shell;
 constexpr providers::Id sshTargets[] = {providers::Shell, providers::SSH,
@@ -982,6 +994,17 @@ void providerMenu(GtkWidget *anchor, providers::Id service) {
       }
     }
     menuEntry(menu, "New SSH connection…", [] { sshDialog(GTK_WINDOW(win)); });
+  } else if (service == providers::Claude) {
+    menuEntry(menu, "New Claude session", [] {
+      switchProvider(providers::Claude);
+      if (providers::claude()) openLocal();
+    });
+    addClose(service);
+    divider(menu);
+    menuEntry(menu, "Sign in with Claude…", [] {
+      switchProvider(providers::Claude);
+      if (providers::claude()) openLocal("", "", true);
+    });
   } else if (service == providers::Freebuff) {
     menuEntry(menu, "New Freebuff session", [] { resumeProvider(providers::Freebuff); });
     addClose(service);
@@ -1081,6 +1104,7 @@ void rebuildTabs() {
   css(geminiTab, providers::gemini() ? "new" : "gemini-tab");
   css(copilotTab, providers::copilot() ? "new" : "copilot-tab");
   css(hermesTab, current == providers::Hermes || current == providers::RemoteHermes ? "new" : "hermes-tab");
+  css(claudeTab, current == providers::Claude ? "new" : "claude-tab");
   css(freebuffTab, current == providers::Freebuff ? "new" : "freebuff-tab");
   css(sshTab, direct::ssh() ? "new" : "ssh-tab");
 }
@@ -1145,6 +1169,44 @@ void activateProvider(providers::Id target) {
 }
 }
 
+namespace {
+authRefresh::Schedule renewals;
+void finishRenewal(const authRefresh::Login &login, const string &token) {
+  try { renewals.finish(config, login, token, time(nullptr), save); }
+  catch (const exception &) { status("Could not save renewed CloudCLI login"); }
+}
+
+void pollRenewals() {
+  auto background = openAccounts();
+  set<CloudKey> open(background.begin(), background.end());
+  if (!providers::local() || hasLiveTerminal(providers::Cloud))
+    open.insert(cloudKey(config));
+  renewals.poll(config, open, time(nullptr), [](authRefresh::Login login) {
+    try {
+      g_autoptr(SoupMessage) msg = request("POST", login.key.first + authRefresh::endpoint,
+                                          J::object(), false);
+      soup_message_headers_replace(soup_message_get_request_headers(msg),
+          "Authorization", ("Bearer " + login.token).c_str());
+      soup_session_send_and_read_async(http, msg, 0, nullptr,
+          [](GObject *source, GAsyncResult *result, gpointer data) {
+            unique_ptr<authRefresh::Login> login(static_cast<authRefresh::Login *>(data));
+            auto session = SOUP_SESSION(source);
+            auto msg = soup_session_get_async_result_message(session, result);
+            GError *error = nullptr;
+            g_autoptr(GBytes) bytes = soup_session_send_and_read_finish(session, result, &error);
+            string token;
+            try { token = str(decode(msg, bytes, error), "token"); }
+            catch (const exception &) {
+              if (soup_message_get_status(msg) == 401 && login->key == cloudKey(config))
+                status("CloudCLI login expired. Press F6 to sign in.");
+            }
+            finishRenewal(*login, token);
+          }, new authRefresh::Login(login));
+    } catch (const exception &) { finishRenewal(login, ""); }
+  });
+}
+}
+
 int desktop() {
   win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(win), "NeuralDeck");
@@ -1203,6 +1265,7 @@ int desktop() {
   geminiTab = providerTab(tabs, "Gemini", providers::Gemini, [] { resumeProvider(providers::Gemini); });
   copilotTab = providerTab(tabs, "Copilot", providers::Copilot, [] { resumeProvider(providers::Copilot); });
   hermesTab = providerTab(tabs, "Hermes", providers::Hermes, [] { resumeProvider(providers::Hermes); });
+  claudeTab = providerTab(tabs, "Claude", providers::Claude, [] { resumeProvider(providers::Claude); });
   freebuffTab = providerTab(tabs, "Freebuff", providers::Freebuff, [] { resumeProvider(providers::Freebuff); });
   sshTab = providerTab(tabs, "SSH", providers::Shell, [] {
     if (hasConnectionTerminal(lastSSH)) return resumeProvider(lastSSH);
@@ -1213,6 +1276,7 @@ int desktop() {
   for (auto [tab, available] : {pair{geminiTab, !gemini::executable().empty()},
                                 pair{copilotTab, !hermes::executable(true).empty()},
                                 pair{hermesTab, !hermes::executable().empty()},
+                                pair{claudeTab, !claude::executable().empty()},
                                 pair{freebuffTab, !freebuff::executable().empty()},
                                 pair{sshTab, !direct::executable(true).empty()}}) {
     gtk_widget_set_no_show_all(tab, !available);
@@ -1340,6 +1404,7 @@ int desktop() {
   if (updates::enabled(config))
     checkUpdates();
   auto sessionTimer = g_timeout_add_seconds(sessionRefresh::interval, [](gpointer) -> gboolean {
+    pollRenewals();
     pollSessions();
     return G_SOURCE_CONTINUE;
   }, nullptr);

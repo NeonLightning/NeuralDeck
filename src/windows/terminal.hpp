@@ -179,7 +179,7 @@ void resizeTerm() {
   anchor = -1;
   if (vt)
     vterm_set_size(vt, rows, cols);
-  for (auto p : {providers::Cloud, providers::Hermes, providers::Freebuff, providers::Copilot}) {
+  for (auto p : {providers::Cloud, providers::Hermes, providers::Claude, providers::Freebuff, providers::Copilot}) {
     if (auto c = hermes::running(p))
       c->resize(c->pc, {SHORT(cols), SHORT(rows)});
     if (screens[p].vt) {
@@ -260,7 +260,7 @@ void openLocal(string id = "", bool setup = false) {
     if (!hermes::profile.empty() && hermes::profile != "default")
       home /= fs::path("profiles") / wide(hermes::profile);
     if (providers::copilot() ? id == current->sessionId
-        : providers::freebuff() ? id == current->sessionId
+        : (providers::claude() || providers::freebuff()) ? id == current->sessionId
         : activeSession::hermes(home, GetProcessId(current->process.h), id, current->sessionId)) {
       SetFocus(term);
       return;
@@ -271,8 +271,9 @@ void openLocal(string id = "", bool setup = false) {
     hermes::running().reset();
   }
   localSetup[providers::current] = setup;
-  resetScreen(providers::copilot() && !setup);
+  resetScreen((providers::copilot() || providers::freebuff()) && !setup);
   status(providers::copilot() ? "LOCAL COPILOT"
+         : providers::claude() ? "LOCAL CLAUDE"
          : providers::freebuff() ? "LOCAL FREEBUFF"
                                  : "LOCAL HERMES · " + hermes::profile);
   hermes::start(cols, rows, id, setup);
@@ -420,6 +421,25 @@ void sampleTranscript() {
       colors.push_back(transcript::contrast(f, b));
     }
     pos.rail(colors);
+  } else if (providers::freebuff()) {
+    bool found = false;
+    for (int x = cols - 1; !found && x >= max(0, cols - 4); --x) {
+      vector<char32_t> cells;
+      for (int y = 0; y < rows; ++y) {
+        auto cell = cellAt(y, x);
+        auto background = paintColor(cell.bg);
+        auto rgb = RGB(GetBValue(background), GetGValue(background), GetRValue(background));
+        cells.push_back(!VTERM_COLOR_IS_DEFAULT_BG(&cell.bg) &&
+                                rgb == transcript::Position::blockTrackColor
+                            ? (cell.chars[0] ? cell.chars[0] : U' ')
+                            : 0);
+      }
+      found = pos.blockRail(cells);
+    }
+    if (!found) {
+      pos.measured = false;
+      pos.observe(utf(rangeText(0, rows * cols - 1)), rows);
+    }
   } else {
     pos.observe(utf(rangeText(0, rows * cols - 1)), rows);
   }

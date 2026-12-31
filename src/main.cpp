@@ -4,6 +4,7 @@
 #include "client.hpp"
 #include "hermes.hpp"
 #include "logins.hpp"
+#include "auth_refresh.hpp"
 #include "protocol.hpp"
 #include <fontconfig/fontconfig.h>
 
@@ -145,7 +146,7 @@ bool login(bool allowLocal) {
   GtkWidget *profiles = nullptr;
   constexpr int useHermes = 10, setupHermes = 11, useCopilot = 12,
                 setupCopilot = 13, deviceCopilot = 14, useGoogle = 15, setupGoogle = 16,
-                useFreebuff = 20, setupFreebuff = 21;
+                useFreebuff = 20, setupFreebuff = 21, useClaude = 22, setupClaude = 23;
   auto localButton = [d](GtkWidget *panel, const char *title, int response) {
     button(panel, title,
            [d, response] { gtk_dialog_response(GTK_DIALOG(d), response); });
@@ -163,6 +164,13 @@ bool login(bool allowLocal) {
     localButton(panel, "Use profile", useHermes);
     localButton(panel, "Sign in with Hermes", setupHermes);
     pack(panel, label("Hermes manages model providers and credentials."));
+  }
+  if (allowLocal && !claude::executable().empty()) {
+    auto panel = page("Claude");
+    pack(panel, label("Claude Code"));
+    localButton(panel, "Open Claude", useClaude);
+    localButton(panel, "Sign in with Claude", setupClaude);
+    pack(panel, label("Claude Code manages your account. After signing in, choose New Claude."));
   }
   if (allowLocal && !freebuff::executable().empty()) {
     auto panel = page("Freebuff");
@@ -408,6 +416,11 @@ bool login(bool allowLocal) {
     providers::current = providers::Hermes;
     ok = true;
   }
+  if (!ok && allowLocal && (response == useClaude || response == setupClaude)) {
+    hermes::setup = response == setupClaude;
+    providers::current = providers::Claude;
+    ok = true;
+  }
   if (!ok && allowLocal && (response == useFreebuff || response == setupFreebuff)) {
     hermes::setup = response == setupFreebuff;
     providers::current = providers::Freebuff;
@@ -513,6 +526,10 @@ int main(int argc, char **argv) {
         if (hermes::executable().empty())
           throw runtime_error("Hermes not found in PATH or ~/.local/bin");
         providers::current = providers::Hermes;
+      } else if (arg == "--claude") {
+        if (claude::executable().empty())
+          throw runtime_error("Claude CLI not found in PATH or ~/.local/bin");
+        providers::current = providers::Claude;
       } else if (arg == "--freebuff") {
         if (freebuff::executable().empty())
           throw runtime_error("Freebuff CLI not found in PATH or ~/.local/bin");
@@ -520,15 +537,19 @@ int main(int argc, char **argv) {
       } else if (arg == "--login")
         signin = true;
       else if (arg == "--project" && i + 1 < argc) {
-        if (direct::enabled()) direct::directory = argv[++i];
+        if (providers::claude()) claude::directory = argv[++i];
+        else if (direct::enabled()) direct::directory = argv[++i];
         else config["project"] = argv[++i];
       }
       else {
-        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-password] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --freebuff | --copilot | --gemini] [--project PATH]"
+        cout << "neuraldeck [--login | --local | --ssh HOST [--port PORT] [--ssh-password] [--ssh-app shell|codex|hermes|copilot|gemini] | --hermes | --claude | --freebuff | --copilot | --gemini] [--project PATH]"
              << endl;
         return 0;
       }
     }
+    if (providers::claude() && !claude::directory.empty() &&
+        (!fs::path(claude::directory).is_absolute() || !fs::is_directory(claude::directory)))
+      throw runtime_error("Choose an existing absolute Claude project folder.");
     if (providers::current == providers::Native && !direct::directory.empty() &&
         (!fs::path(direct::directory).is_absolute() || !fs::is_directory(direct::directory)))
       throw runtime_error("Choose an existing absolute starting folder.");
@@ -537,17 +558,8 @@ int main(int argc, char **argv) {
     if (!signin) {
       try {
         auto token = str(config, "auth_token");
-        auto pos = token.find('.');
-        auto part = token.substr(pos + 1, token.find('.', pos + 1) - pos - 1);
-        replace(part.begin(), part.end(), '-', '+');
-        replace(part.begin(), part.end(), '_', '/');
-        while (part.size() % 4)
-          part += '=';
-        gsize len;
-        g_autofree auto bytes = g_base64_decode(part.c_str(), &len);
-        auto jwt = J::parse(bytes, bytes + len, nullptr, false);
-        if (!jwt.is_object() || jwt.value("exp", 0LL) < time(nullptr) + 86400) {
-          auto r = syncRequest("POST", str(config, "url") + "/api/auth/refresh",
+        if (authRefresh::expiry(token) < time(nullptr) + 86400) {
+          auto r = syncRequest("POST", str(config, "url") + authRefresh::endpoint,
                                J::object(), true);
           if (str(r, "token").empty())
             throw runtime_error("Sign in again");

@@ -2,6 +2,7 @@
 #include "../hermes_data.hpp"
 #include "../freebuff_data.hpp"
 #include "../providers.hpp"
+#include "../claude_data.hpp"
 #include "transport.hpp"
 
 namespace hermes {
@@ -71,6 +72,25 @@ inline fs::path executable() {
     error_code ec;
     if (p.is_absolute() && fs::is_regular_file(p, ec))
       return p;
+  }
+  return {};
+}
+inline fs::path claudeRoot() {
+  auto custom = env(L"CLAUDE_CONFIG_DIR");
+  return custom.is_absolute() ? custom : env(L"USERPROFILE") / L".claude";
+}
+inline fs::path claudeExe() {
+  vector<fs::path> options{env(L"NEURALDECK_CLAUDE_EXE"),
+    env(L"USERPROFILE") / L".local/bin/claude.exe",
+    env(L"LOCALAPPDATA") / L"Microsoft/WinGet/Links/claude.exe",
+    env(L"APPDATA") / L"npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe"};
+  wistringstream path(env(L"PATH").wstring());
+  wstring item;
+  while (getline(path, item, L';'))
+    if (fs::path(item).is_absolute()) options.push_back(fs::path(item) / L"claude.exe");
+  for (const auto &p : options) {
+    error_code ec;
+    if (p.is_absolute() && fs::is_regular_file(p, ec)) return p;
   }
   return {};
 }

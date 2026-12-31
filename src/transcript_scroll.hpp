@@ -53,6 +53,37 @@ struct Position {
     return true;
   }
 
+  // Freebuff's OpenTUI rail draws the thumb in half-row increments.
+  inline static constexpr unsigned blockTrackColor = 0x252527;
+  bool blockRail(const std::vector<char32_t> &cells) {
+    int top = 0, bottom = int(cells.size());
+    while (top < bottom && !cells[top]) ++top;
+    while (bottom > top && !cells[bottom - 1]) --bottom;
+    int first = -1, end = 0;
+    bool gap = false;
+    for (int row = top; row < bottom; ++row) {
+      auto cell = cells[row];
+      if (!cell) return false;
+      int start = (row - top) * 2 + (cell == U'▄');
+      int stop = (row - top) * 2 + (cell == U'▀' ? 1 : 2);
+      if (cell != U'█' && cell != U'▀' && cell != U'▄') {
+        if (first >= 0) gap = true;
+        continue;
+      }
+      if (gap || (first >= 0 && start != end)) return false;
+      if (first < 0) first = start;
+      end = stop;
+    }
+    int track = (bottom - top) * 2;
+    if (first < 0 || track < 10 || end - first >= track) return false;
+    double thumb = end - first;
+    span = track / thumb - 1;
+    back = (track - end) / thumb;
+    measured = true;
+    pending = 0;
+    return true;
+  }
+
   // Match non-blank rows displaced by the same amount. Ignore stationary
   // chrome, and use requested page counts when whole pages don't overlap.
   void observe(std::string_view text, int height) {

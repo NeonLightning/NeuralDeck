@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "logins.hpp"
 #include "files.hpp"
 #include "protocol.hpp"
 #include <sys/signalfd.h>
@@ -136,6 +137,8 @@ gboolean input(gint fd, GIOCondition, gpointer) {
 } // namespace
 int shell(int argc, char **argv) {
   string project = argv[2], sid = argv[3], url = str(config, "url");
+  const auto user = str(config, "username");
+  const auto address = url;
   plain = string(argv[4]) == "bash";
   if (!plain && g_strcmp0(g_getenv("NEURALDECK_SELECTION_FD"), "3") == 0)
     g_unix_fd_add(3, G_IO_IN, selectionControl, nullptr);
@@ -229,6 +232,23 @@ int shell(int argc, char **argv) {
         return 0;
       }
     } while (ch != 'r' && ch != 'R');
+    // This bridge has its own process. Re-read the encrypted login on
+    // reconnect, even if another account is now in the foreground.
+    auto fresh = J::parse(ifstream(configFile), nullptr, false);
+    if (fresh.is_object() && fresh.contains("credentials_v1")) {
+      config = move(fresh);
+      unlockConfig();
+      auto loginsList = logins::list(config);
+      auto row = find_if(loginsList.begin(), loginsList.end(), [&](const J &entry) {
+        return logins::matches(entry, address, user);
+      });
+      if (row == loginsList.end() || str(*row, "auth_token").empty()) {
+        cerr << "CloudCLI login unavailable. Reopen this terminal." << endl;
+        tcsetattr(0, TCSANOW, &original);
+        return 1;
+      }
+      config["auth_token"] = (*row)["auth_token"];
+    }
     tcsetattr(0, TCSANOW, &original);
   }
 }
